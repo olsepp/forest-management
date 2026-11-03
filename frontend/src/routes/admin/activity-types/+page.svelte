@@ -2,6 +2,9 @@
 	import { invalidateAll } from '$app/navigation';
 	import { authService } from '$lib/services/auth';
 	import type { ActivityTypeListDto } from '$lib/dtos/activity-type/activity-type.dto';
+	import Button from '$lib/components/ui/Button.svelte';
+	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
+	import Icon from '$lib/components/ui/Icon.svelte';
 
 	const endpoint = `/api/activitytypes`;
 
@@ -151,210 +154,193 @@
 	}
 </script>
 
-<h1 class="mb-4 text-2xl font-semibold text-slate-900">Tegevuse tüübid</h1>
+<div class="space-y-6">
+	<header>
+		<h1 class="text-2xl font-bold tracking-tight text-ink">Tegevuse tüübid</h1>
+		<p class="mt-1 text-sm text-ink-muted">
+			Tüübid, mida töötajad saavad tegevuste logimisel ja töökäskudes valida.
+		</p>
+	</header>
 
-<section class="mb-6 rounded-xl border border-slate-300 bg-[#174834] p-5 shadow-sm">
-	<h2 class="mb-4 text-lg font-semibold !text-white">Loo tegevuse tüüp</h2>
-	<label class="create-row text-sm text-slate-700">
-		<span class="create-label font-medium !text-slate-100">Nimi</span>
-		<input
-			type="text"
-			bind:value={createName}
-			placeholder="nt Istutamine"
-			class="create-input rounded-lg border border-slate-300 px-3 py-2 text-slate-900 transition outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-			class:create-input={true}
-		/>
-	</label>
-
-	<div class="mt-5">
-		<button
-			type="button"
-			onclick={createActivityType}
-			disabled={isSubmitting}
-			class="inline-flex cursor-pointer items-center rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+	{#if errorMessage}
+		<div
+			class="flex items-center gap-2 rounded-control bg-danger-50 px-4 py-3 text-sm font-medium text-danger-600"
+			role="alert"
 		>
-			{isSubmitting ? 'Loomisel...' : 'Loo'}
-		</button>
-	</div>
-</section>
+			<Icon name="alert" size={16} />
+			<span class="flex-1">{errorMessage}</span>
+			<button
+				type="button"
+				onclick={dismissError}
+				class="rounded p-0.5 hover:bg-danger-600/10"
+				aria-label="Sulge"
+			>
+				<Icon name="x" size={15} />
+			</button>
+		</div>
+	{/if}
 
-{#if errorMessage}
-	<div
-		class="mb-4 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-	>
-		<span>{errorMessage}</span>
-		<button
-			type="button"
-			onclick={dismissError}
-			class="dismiss-btn cursor-pointer text-red-700 hover:text-red-900"
+	{#if successMessage}
+		<div
+			class="flex items-center gap-2 rounded-control bg-forest-50 px-4 py-3 text-sm font-medium text-forest-800"
+			role="status"
 		>
-			✕
-		</button>
-	</div>
-{/if}
+			<Icon name="check" size={16} />
+			<span class="flex-1">{successMessage}</span>
+			<button
+				type="button"
+				onclick={dismissSuccess}
+				class="rounded p-0.5 hover:bg-forest-700/10"
+				aria-label="Sulge"
+			>
+				<Icon name="x" size={15} />
+			</button>
+		</div>
+	{/if}
 
-{#if successMessage}
-	<div
-		class="mb-4 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700"
-	>
-		<span>{successMessage}</span>
-		<button
-			type="button"
-			onclick={dismissSuccess}
-			class="dismiss-btn cursor-pointer text-emerald-700 hover:text-emerald-900"
-		>
-			✕
-		</button>
-	</div>
-{/if}
+	<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+		<!-- List -->
+		<section class="ui-card">
+			<div class="ui-card-title flex items-center justify-between">
+				<h2>Kõik tüübid</h2>
+				<span class="ui-count">{activityTypes.length}</span>
+			</div>
 
-<section class="my-[1rem] bg-white p-[1rem]">
-	<h2 class="text-xl font-semibold text-slate-900">NB!</h2>
-	<p class="text-bold mt-2 text-lg text-red-700">
-		Kustutades tegevuse tüübi, kustuvad ka kõik tegevused, mis tegevuse tüübiga seotud.
-	</p>
-</section>
+			{#if isLoading}
+				<div class="flex items-center justify-center gap-3 py-14 text-sm text-ink-muted">
+					<span
+						class="size-4 animate-spin rounded-full border-2 border-forest-200 border-t-forest-600"
+					></span>
+					Laetakse tegevuse tüüpe...
+				</div>
+			{:else if activityTypes.length === 0}
+				<div class="flex flex-col items-center px-6 py-14 text-center">
+					<span class="grid size-11 place-items-center rounded-full bg-forest-50 text-forest-600">
+						<Icon name="tag" size={20} />
+					</span>
+					<p class="mt-3 text-sm text-ink-muted">Tegevuse tüüpe ei leitud.</p>
+				</div>
+			{:else}
+				<ul class="divide-y divide-line">
+					{#each activityTypes as item (item.id)}
+						<li
+							class="flex min-h-14 items-center gap-3 px-5 py-2.5 transition-colors {editingId ===
+							item.id
+								? 'bg-forest-50'
+								: 'hover:bg-surface-stripe'}"
+						>
+							<span
+								class="grid size-8 shrink-0 place-items-center rounded-lg bg-forest-100 text-forest-700"
+							>
+								<Icon name="tag" size={15} />
+							</span>
 
-{#if isLoading}
-	<p>Laetakse tegevuse tüüpe...</p>
-{:else if activityTypes.length === 0}
-	<p>Tegevuse tüüpe ei leitud.</p>
-{:else}
-	<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-		<table class="min-w-full divide-y divide-slate-200 text-base">
-			<thead>
-				<tr>
-					<th class="px-4 py-3 text-left font-semibold text-slate-700">Nimi</th>
-					<th class="px-4 py-3 text-left font-semibold text-slate-700">Toimingud</th>
-				</tr>
-			</thead>
-			<tbody class="divide-y divide-slate-100">
-				{#each activityTypes as item (item.id)}
-					<tr class="hover:bg-slate-50">
-						{#if editingId === item.id}
-							<td class="px-4 py-3">
+							{#if editingId === item.id}
+								<!-- svelte-ignore a11y_autofocus -->
 								<input
 									type="text"
 									bind:value={editName}
-									class="w-full rounded-lg border border-slate-300 px-2 py-1.5 transition outline-none focus:border-emerald-500"
+									autofocus
+									aria-label="Tegevuse tüübi nimi"
+									onkeydown={(e) => {
+										if (e.key === 'Enter') updateActivityType(item.id);
+										if (e.key === 'Escape') cancelEdit();
+									}}
+									class="ui-input h-9 flex-1"
 								/>
-							</td>
-							<td class="px-4 py-3">
-								<div class="flex gap-2">
-									<button
-										type="button"
-										onclick={() => updateActivityType(item.id)}
-										disabled={isSubmitting}
-										class="btn-green inline-flex cursor-pointer items-center rounded-lg border border-[#174834] bg-[#174834] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#235c44] disabled:opacity-60"
-									>
-										Salvesta
-									</button>
-									<button
-										type="button"
-										onclick={cancelEdit}
-										class="btn-red inline-flex cursor-pointer items-center rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
-									>
-										Tühista
-									</button>
-								</div>
-							</td>
-						{:else}
-							<td class="px-4 py-3 text-slate-900">{item.activityTypeName}</td>
-							<td class="px-4 py-3">
-								<div class="flex gap-2">
-									<button
-										type="button"
+								<Button
+									variant="primary"
+									size="sm"
+									onclick={() => updateActivityType(item.id)}
+									disabled={isSubmitting}
+								>
+									Salvesta
+								</Button>
+								<Button variant="ghost" size="sm" onclick={cancelEdit}>Tühista</Button>
+							{:else}
+								<span class="flex-1 font-semibold text-ink">{item.activityTypeName}</span>
+								<div class="flex gap-1">
+									<Button
+										variant="ghost"
+										size="sm"
+										iconOnly
 										onclick={() => startEdit(item)}
-										class="btn-green inline-flex cursor-pointer items-center rounded-lg border border-[#174834] bg-[#174834] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#235c44]"
+										aria-label={`Muuda tüüpi ${item.activityTypeName}`}
+										title="Muuda"
 									>
-										Muuda
-									</button>
-									<button
-										type="button"
+										<Icon name="pencil" size={15} />
+									</Button>
+									<Button
+										variant="ghost-danger"
+										size="sm"
+										iconOnly
 										onclick={() => startDelete(item.id)}
 										disabled={isSubmitting}
-										class="btn-red inline-flex cursor-pointer items-center rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
+										aria-label={`Kustuta tüüp ${item.activityTypeName}`}
+										title="Kustuta"
 									>
-										Kustuta
-									</button>
+										<Icon name="trash" size={15} />
+									</Button>
 								</div>
-							</td>
-						{/if}
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	</div>
-{/if}
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
 
-{#if deletingId}
-	{@const deleteItem = activityTypes.find((t) => t.id === deletingId)}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-		<div class="w-full max-w-md rounded-xl border-2 border-red-500 bg-red-50 p-6 shadow-xl">
-			<h2 class="mb-4 text-xl font-semibold text-red-800">Kustuta tegevuse tüüp</h2>
-			<p class="mb-6 text-base text-red-700">
-				Kas olete kindel, et soovite kustuta tegevuse tüübi "{deleteItem?.activityTypeName}"? Seda
-				toimingut ei saa tagasi võtta.
-			</p>
-			<div class="flex gap-3">
-				<button
-					type="button"
-					onclick={() => deleteActivityType(deletingId!)}
-					disabled={isSubmitting}
-					class="btn-red inline-flex cursor-pointer items-center rounded-lg border border-red-600 bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+		<div class="space-y-4">
+			<!-- Create -->
+			<section class="ui-card">
+				<h2 class="ui-card-title">Lisa uus tüüp</h2>
+				<form
+					class="space-y-3 p-5"
+					onsubmit={(e) => {
+						e.preventDefault();
+						createActivityType();
+					}}
 				>
-					{isSubmitting ? 'Kustutamisel...' : 'Kustuta'}
-				</button>
-				<button
-					type="button"
-					onclick={cancelDelete}
-					class="btn-green inline-flex cursor-pointer items-center rounded-lg border border-[#174834] bg-[#174834] px-4 py-2 text-sm font-semibold text-white hover:bg-[#235c44]"
-				>
-					Tühista
-				</button>
-			</div>
+					<label class="ui-field">
+						<span class="ui-label">Nimi</span>
+						<input
+							type="text"
+							bind:value={createName}
+							placeholder="nt Istutamine"
+							class="ui-input"
+						/>
+					</label>
+					<Button variant="primary" type="submit" disabled={isSubmitting} class="w-full">
+						{isSubmitting ? 'Loomisel...' : 'Lisa tüüp'}
+					</Button>
+				</form>
+			</section>
+
+			<!-- Delete warning -->
+			<aside class="flex gap-3 rounded-card border border-amber-700/20 bg-amber-50 p-4">
+				<Icon name="alert" size={18} class="mt-0.5 text-amber-700" />
+				<div class="text-sm">
+					<p class="font-bold text-amber-700">NB!</p>
+					<p class="mt-1 text-ink">
+						Kustutades tegevuse tüübi, kustuvad ka kõik tegevused, mis tegevuse tüübiga seotud.
+					</p>
+				</div>
+			</aside>
 		</div>
 	</div>
-{/if}
+</div>
 
-<style>
-	.create-row {
-		display: flex;
-		align-items: center;
-		column-gap: 0.75rem;
-	}
-
-	.create-label {
-		white-space: nowrap;
-	}
-
-	:global(.create-input) {
-		flex: 1 1 auto;
-	}
-
-	.btn-green {
-		background: #174834 !important;
-		border-color: #174834 !important;
-		color: #ffffff !important;
-	}
-	.btn-green:hover {
-		background: #235c44 !important;
-		border-color: #235c44 !important;
-	}
-
-	.btn-red {
-		background: #dc2626 !important;
-		border-color: #dc2626 !important;
-		color: #ffffff !important;
-	}
-	.btn-red:hover {
-		background: #b91c1c !important;
-		border-color: #b91c1c !important;
-	}
-
-	.dismiss-btn {
-		background: transparent !important;
-		border: none !important;
-		padding: 0 !important;
-	}
-</style>
+<ConfirmDialog
+	open={deletingId !== null}
+	title="Kustuta tegevuse tüüp"
+	busy={isSubmitting}
+	onconfirm={() => deleteActivityType(deletingId!)}
+	oncancel={cancelDelete}
+>
+	Kas olete kindel, et soovite kustutada tegevuse tüübi „{activityTypes.find(
+		(t) => t.id === deletingId
+	)?.activityTypeName}”?
+	<strong class="font-semibold text-danger-600"
+		>Kõik selle tüübiga tegevused kustutatakse samuti.</strong
+	>
+	Seda toimingut ei saa tagasi võtta.
+</ConfirmDialog>

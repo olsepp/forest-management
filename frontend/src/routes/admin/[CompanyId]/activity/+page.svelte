@@ -6,10 +6,25 @@
 	import DatePicker from '$lib/components/DatePicker.svelte';
 	import Dropdown from '$lib/components/shared/Dropdown.svelte';
 	import ToastMessage from '$lib/components/shared/ToastMessage.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import Icon from '$lib/components/ui/Icon.svelte';
+	import Pagination from '$lib/components/ui/Pagination.svelte';
 	import { activityService } from '$lib/services/activity';
 	import { formatUserName } from '$lib/utils/format-user';
 
-	let { data }: { data: { activities: ActivityDto[]; total: number; skip: number; take: number; activityTypes: { id: string; activityTypeName: string }[]; users: { id: string; firstName?: string; lastName?: string }[] } } = $props();
+	let {
+		data
+	}: {
+		data: {
+			activities: ActivityDto[];
+			total: number;
+			skip: number;
+			take: number;
+			activityTypes: { id: string; activityTypeName: string }[];
+			users: { id: string; firstName?: string; lastName?: string }[];
+		};
+	} = $props();
 
 	const companyId = $derived($page.params.CompanyId ?? '');
 	let expandedActivityIds = $state<string[]>([]);
@@ -101,6 +116,20 @@
 		return String(status);
 	}
 
+	function applicationStatusTone(status: string | null): 'amber' | 'forest' | 'danger' | 'neutral' {
+		if (status === 'Pending') return 'amber';
+		if (status === 'Approved') return 'forest';
+		if (status === 'Rejected') return 'danger';
+		return 'neutral';
+	}
+
+	// Filters as applied in the URL (what the table currently shows)
+	let hasAppliedFilters = $derived(
+		['startDate', 'endDate', 'activityTypeId', 'userId'].some((key) =>
+			Boolean($page.url.searchParams.get(key))
+		)
+	);
+
 	let showDeletedToast = $state($page.url.searchParams.get('deleted') === '1');
 
 	function dismissDeletedToast() {
@@ -189,8 +218,6 @@
 	}
 </script>
 
-<h1>Tegevused</h1>
-
 <ToastMessage
 	message="Tegevus kustutati edukalt."
 	variant="success"
@@ -200,367 +227,208 @@
 	onclose={dismissDeletedToast}
 />
 
-<div class="date-range-filter">
-	<DatePicker
-		label="Alates"
-		bind:value={formStartDate}
-		placeholder="Vali alguskuupäev"
-	/>
-	<DatePicker
-		label="Kuni"
-		bind:value={formEndDate}
-		placeholder="Vali lõppkuupäev"
-	/>
-	<div class="filter-dropdown">
-		<Dropdown
-			bind:value={formActivityTypeId}
-			options={activityTypeOptions}
-			placeholder="Kõik tegevuse tüübid"
-		/>
-	</div>
-	<div class="filter-dropdown">
-		<Dropdown
-			bind:value={formUserId}
-			options={userOptions}
-			placeholder="Kõik kasutajad"
-		/>
-	</div>
-	<button class="filter-btn" onclick={handleSubmit}>Filtreeri</button>
-	<button class="reset-btn" onclick={handleReset}>Lähtesta</button>
-	<button class="export-btn" disabled={isExporting} onclick={handleExport}>
-		{isExporting ? 'Töötlemisel...' : 'Lae alla'}
-	</button>
-</div>
-
-{#if data.activities.length === 0}
-	<p>Tegevusi ei leitud.</p>
-{:else}
-	<div class="table-wrapper">
-		<table>
-			<thead>
-				<tr>
-					<th>Kuupäev</th>
-					<th>Tüüp</th>
-					<th>Kinnistu</th>
-					<th>Kataster</th>
-					<th>Eraldis</th>
-					<th>Kasutaja</th>
-					<th class="actions"></th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each data.activities as item (item.id)}
-					<tr>
-						<td>{formatDate(item.date)}</td>
-						<td>{item.activityTypeName}</td>
-						<td>{item.landPropertyName}</td>
-						<td>{cadasterLabel(item)}</td>
-						<td>{forestStandLabel(item)}</td>
-						<td>{formatUserName(item)}</td>
-						<td class="actions">
-							<button
-								type="button"
-								class="expand-toggle"
-								onclick={() => toggleExpand(item.id)}
-								aria-label={isExpanded(item.id)
-									? 'Peida tegevuse detailid'
-									: 'Näita tegevuse detaile'}
-								aria-expanded={isExpanded(item.id)}
-							>
-								<svg
-									class={`expand-icon ${isExpanded(item.id) ? 'open' : ''}`}
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2.75"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<path d="M6 9l6 6 6-6" />
-								</svg>
-							</button>
-						</td>
-					</tr>
-					{#if isExpanded(item.id)}
-						<tr class="expanded-row">
-							<td colspan="7">
-								<div class="expanded-content">
-									<div class="expanded-actions">
-										<a
-											class="details-open-btn"
-											href={resolve('/admin/[CompanyId]/activity/[ActivityId]', {
-												CompanyId: companyId,
-												ActivityId: item.id
-											})}
-										>
-											Ava tegevus
-										</a>
-									</div>
-									<div class="details-grid">
-										<div class="detail-item">
-											<span class="detail-label">ID</span>
-											<span class="detail-value">{item.id}</span>
-										</div>
-										<div class="detail-item">
-											<span class="detail-label">Kuupäev</span>
-											<span class="detail-value">{formatDate(item.date)}</span>
-										</div>
-										<div class="detail-item">
-											<span class="detail-label">Tegevuse tüüp</span>
-											<span class="detail-value">{item.activityTypeName}</span>
-										</div>
-										<div class="detail-item">
-											<span class="detail-label">Kataster</span>
-											<span class="detail-value">{cadasterLabel(item)}</span>
-										</div>
-										<div class="detail-item">
-											<span class="detail-label">Eraldis</span>
-											<span class="detail-value">{forestStandLabel(item)}</span>
-										</div>
-										<div class="detail-item">
-											<span class="detail-label">Kinnistu</span>
-											<span class="detail-value">{item.landPropertyName || '—'}</span>
-										</div>
-										<div class="detail-item">
-											<span class="detail-label">Kasutaja</span>
-											<span class="detail-value">{formatUserName(item)}</span>
-										</div>
-										<div class="detail-item">
-											<span class="detail-label">Kirjeldus</span>
-											<span class="detail-value">{item.description || '—'}</span>
-										</div>
-										<div class="detail-item">
-											<span class="detail-label">Kogus</span>
-											<span class="detail-value">{formatQuantity(item)}</span>
-										</div>
-										<div class="detail-item">
-											<span class="detail-label">Ühik</span>
-											<span class="detail-value">{item.unit || '—'}</span>
-										</div>
-										<div class="detail-item">
-											<span class="detail-label">Staatus</span>
-											<span class="detail-value"
-												>{applicationStatusLabel(item.applicationStatus)}</span
-											>
-										</div>
-									</div>
-								</div>
-							</td>
-						</tr>
-					{/if}
-				{/each}
-			</tbody>
-		</table>
-	</div>
-
-	{#if totalPages > 1}
-		<div class="pagination">
-			<button class="pagination-btn" disabled={currentPage === 1} onclick={() => goToPage(currentPage - 1)}>
-				Eelmine
-			</button>
-			{#each Array(totalPages) as _, i}
-				<button
-					class="pagination-btn {currentPage === i + 1 ? 'active' : ''}"
-					onclick={() => goToPage(i + 1)}
-				>
-					{i + 1}
-				</button>
-			{/each}
-			<button class="pagination-btn" disabled={currentPage === totalPages} onclick={() => goToPage(currentPage + 1)}>
-				Järgmine
-			</button>
+<div class="space-y-6">
+	<header class="flex flex-wrap items-end justify-between gap-4">
+		<div>
+			<h1 class="text-2xl font-bold tracking-tight text-ink">Tegevused</h1>
+			<p class="mt-1 text-sm text-ink-muted">
+				{#if hasAppliedFilters}
+					<span class="font-semibold text-ink tabular-nums">{total}</span> tegevust vastab filtritele
+				{:else}
+					Kokku <span class="font-semibold text-ink tabular-nums">{total}</span> tegevust
+				{/if}
+			</p>
 		</div>
-	{/if}
-{/if}
+		<Button disabled={isExporting} onclick={handleExport}>
+			<Icon name="download" size={16} />
+			{isExporting ? 'Töötlemisel...' : 'Lae alla (Excel)'}
+		</Button>
+	</header>
 
-<style>
-	.table-wrapper {
-		overflow-x: auto;
-	}
+	<section class="ui-card overflow-visible">
+		<!-- Filters -->
+		<div
+			class="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]"
+		>
+			<DatePicker label="Alates" bind:value={formStartDate} placeholder="Vali alguskuupäev" />
+			<DatePicker label="Kuni" bind:value={formEndDate} placeholder="Vali lõppkuupäev" />
+			<div class="ui-field">
+				<span class="ui-label">Tegevuse tüüp</span>
+				<Dropdown
+					bind:value={formActivityTypeId}
+					options={activityTypeOptions}
+					placeholder="Kõik tegevuse tüübid"
+				/>
+			</div>
+			<div class="ui-field">
+				<span class="ui-label">Kasutaja</span>
+				<Dropdown bind:value={formUserId} options={userOptions} placeholder="Kõik kasutajad" />
+			</div>
+			<div class="flex gap-2">
+				<Button variant="primary" onclick={handleSubmit}>
+					<Icon name="search" size={16} />
+					Filtreeri
+				</Button>
+				<Button variant="ghost" onclick={handleReset}>Lähtesta</Button>
+			</div>
+		</div>
 
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		background: #fff;
-	}
+		{#if data.activities.length === 0}
+			<div class="flex flex-col items-center px-6 py-14 text-center">
+				<span class="grid size-11 place-items-center rounded-full bg-forest-50 text-forest-600">
+					<Icon name="activity" size={20} />
+				</span>
+				<p class="mt-3 font-semibold text-ink">Tegevusi ei leitud</p>
+				{#if hasAppliedFilters}
+					<p class="mt-1 text-sm text-ink-muted">Proovi filtreid muuta või lähtestada.</p>
+					<Button size="sm" class="mt-4" onclick={handleReset}>Lähtesta filtrid</Button>
+				{/if}
+			</div>
+		{:else}
+			<div class="overflow-x-auto">
+				<table class="w-full min-w-[56rem] text-left text-sm">
+					<thead>
+						<tr class="ui-thead-row">
+							<th class="ui-th">Kuupäev</th>
+							<th class="ui-th">Tüüp</th>
+							<th class="ui-th">Kinnistu</th>
+							<th class="ui-th">Kataster</th>
+							<th class="ui-th">Eraldis</th>
+							<th class="ui-th">Kasutaja</th>
+							<th class="ui-th w-16"><span class="sr-only">Toimingud</span></th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-line">
+						{#each data.activities as item, i (item.id)}
+							{@const expanded = isExpanded(item.id)}
+							<tr
+								class="transition-colors hover:bg-forest-100/60 {expanded
+									? 'bg-forest-100/60'
+									: i % 2 === 1
+										? 'bg-surface-stripe'
+										: ''}"
+							>
+								<td class="ui-td whitespace-nowrap text-ink tabular-nums"
+									>{formatDate(item.date)}</td
+								>
+								<td class="ui-td font-semibold text-ink">{item.activityTypeName}</td>
+								<td class="ui-td text-ink">{item.landPropertyName || '—'}</td>
+								<td class="ui-td whitespace-nowrap text-ink tabular-nums">{cadasterLabel(item)}</td>
+								<td class="ui-td text-ink tabular-nums">{forestStandLabel(item)}</td>
+								<td class="ui-td text-ink">{formatUserName(item)}</td>
+								<td class="ui-td py-2 text-right">
+									<Button
+										variant="ghost"
+										size="sm"
+										iconOnly
+										onclick={() => toggleExpand(item.id)}
+										aria-label={expanded ? 'Peida tegevuse detailid' : 'Näita tegevuse detaile'}
+										aria-expanded={expanded}
+									>
+										<Icon
+											name="chevron-down"
+											size={18}
+											class="transition-transform duration-200 {expanded ? 'rotate-180' : ''}"
+										/>
+									</Button>
+								</td>
+							</tr>
+							{#if expanded}
+								<tr class="bg-forest-100/60">
+									<td colspan="7" class="px-4 pt-1 pb-4">
+										<div class="rounded-xl border border-line bg-surface p-5">
+											<div class="flex flex-wrap items-start justify-between gap-4">
+												<dl
+													class="grid flex-1 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-6 gap-y-4"
+												>
+													<div>
+														<dt class="ui-dt">Kuupäev</dt>
+														<dd class="ui-dd tabular-nums">{formatDate(item.date)}</dd>
+													</div>
+													<div>
+														<dt class="ui-dt">Tegevuse tüüp</dt>
+														<dd class="ui-dd">{item.activityTypeName}</dd>
+													</div>
+													<div>
+														<dt class="ui-dt">Kinnistu</dt>
+														<dd class="ui-dd">{item.landPropertyName || '—'}</dd>
+													</div>
+													<div>
+														<dt class="ui-dt">Kataster</dt>
+														<dd class="ui-dd tabular-nums">{cadasterLabel(item)}</dd>
+													</div>
+													<div>
+														<dt class="ui-dt">Eraldis</dt>
+														<dd class="ui-dd tabular-nums">{forestStandLabel(item)}</dd>
+													</div>
+													<div>
+														<dt class="ui-dt">Kasutaja</dt>
+														<dd class="ui-dd">{formatUserName(item)}</dd>
+													</div>
+													<div>
+														<dt class="ui-dt">Kogus</dt>
+														<dd class="ui-dd tabular-nums">{formatQuantity(item)}</dd>
+													</div>
+													<div>
+														<dt class="ui-dt">Ühik</dt>
+														<dd class="ui-dd">{item.unit || '—'}</dd>
+													</div>
+													<div>
+														<dt class="ui-dt">Staatus</dt>
+														<dd class="ui-dd">
+															{#if item.applicationStatus}
+																<Badge tone={applicationStatusTone(item.applicationStatus)}>
+																	{applicationStatusLabel(item.applicationStatus)}
+																</Badge>
+															{:else}
+																—
+															{/if}
+														</dd>
+													</div>
+													<div class="col-span-full">
+														<dt class="ui-dt">Kirjeldus</dt>
+														<dd class="ui-dd font-normal whitespace-pre-line">
+															{item.description || '—'}
+														</dd>
+													</div>
+												</dl>
+												<Button
+													variant="primary"
+													size="sm"
+													href={resolve('/admin/[CompanyId]/activity/[ActivityId]', {
+														CompanyId: companyId,
+														ActivityId: item.id
+													})}
+												>
+													Ava tegevus
+													<Icon name="arrow-right" size={15} />
+												</Button>
+											</div>
+											<p
+												class="mt-4 border-t border-line pt-3 font-mono text-[0.6875rem] text-ink-subtle"
+											>
+												ID: {item.id}
+											</p>
+										</div>
+									</td>
+								</tr>
+							{/if}
+						{/each}
+					</tbody>
+				</table>
+			</div>
 
-	th,
-	td {
-		padding: 0.75rem;
-		border-bottom: 1px solid #e5e7eb;
-		text-align: left;
-		vertical-align: top;
-	}
-
-	th.actions,
-	td.actions {
-		text-align: right;
-		white-space: nowrap;
-	}
-
-	.link-button {
-		border: none;
-		background: transparent;
-		padding: 0;
-		color: #0f766e;
-		cursor: pointer;
-		font: inherit;
-		text-decoration: none;
-	}
-
-	.link-button:hover {
-		text-decoration: underline;
-	}
-
-	.separator {
-		margin: 0 0.4rem;
-		color: #94a3b8;
-	}
-
-	.expanded-row td {
-		background: #f4f7f5;
-	}
-
-	.expanded-content {
-		padding: 0.5rem 0;
-	}
-
-	.expanded-actions {
-		display: flex;
-		justify-content: flex-end;
-		margin-bottom: 0.75rem;
-	}
-
-	.details-open-btn {
-		display: inline-flex;
-		align-items: center;
-		background: #1f5a42;
-		border: 1px solid #1f5a42;
-		border-radius: 0.5rem;
-		padding: 0.4rem 0.75rem;
-		text-decoration: none;
-		font-weight: 600;
-		color: #ffffff;
-		transition:
-			background 0.2s ease,
-			border-color 0.2s ease;
-	}
-
-	.details-open-btn:hover {
-		background: #174834;
-		border-color: #174834;
-		color: #ffffff;
-		text-decoration: none;
-	}
-
-	.details-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-		gap: 0.75rem;
-	}
-
-	.detail-item {
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-	}
-
-	.detail-label {
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-		color: var(--admin-text-muted);
-	}
-
-	.detail-value {
-		font-weight: 500;
-		color: var(--admin-text);
-	}
-
-	.error {
-		margin-top: 0.75rem;
-		color: #b91c1c;
-	}
-
-	/* Date range filter styles */
-	.date-range-filter {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-		align-items: flex-end;
-		margin-bottom: 1.5rem;
-		padding: 0.75rem;
-		background: #f8fafc;
-		border-radius: 0.5rem;
-		border: 1px solid #e2e8f0;
-	}
-
-	.date-range-filter :global(.date-picker-container) {
-		min-width: 200px;
-	}
-
-	.filter-dropdown {
-		min-width: 200px;
-	}
-
-	.date-range-filter button {
-		margin-top: 1.5rem;
-		padding: 0.75rem 1.5rem;
-		border: none !important;
-		border-radius: 0.6rem;
-		font-size: 1rem;
-		font-weight: 600;
-		cursor: pointer;
-		transition: background 0.2s ease;
-		background: #1f5a42 !important;
-		color: white !important;
-	}
-
-	.date-range-filter button:hover:not(:disabled) {
-		background: #174834 !important;
-	}
-
-	.date-range-filter button:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.pagination {
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		gap: 0.25rem;
-		margin-top: 1.5rem;
-		flex-wrap: wrap;
-	}
-
-	.pagination-btn {
-		min-width: 2.2rem;
-		height: 2.2rem;
-		padding: 0 0.5rem;
-		border: 1px solid #d8e0dc;
-		border-radius: 0.5rem;
-		background: #fff;
-		color: #334155;
-		font-size: 0.9rem;
-		cursor: pointer;
-		transition: all 0.15s ease;
-	}
-
-	.pagination-btn:hover:not(:disabled) {
-		background: #f0f4f2;
-		border-color: #1f5a42;
-	}
-
-	.pagination-btn.active {
-		background: #1f5a42;
-		border-color: #1f5a42;
-		color: #fff;
-	}
-
-	.pagination-btn:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-</style>
+			<div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
+				<p class="text-[0.8125rem] text-ink-muted tabular-nums">
+					Näitan <span class="font-semibold text-ink"
+						>{skip + 1}–{Math.min(skip + take, total)}</span
+					>
+					/ {total}
+				</p>
+				{#if totalPages > 1}
+					<Pagination {currentPage} {totalPages} onPageChange={goToPage} />
+				{/if}
+			</div>
+		{/if}
+	</section>
+</div>

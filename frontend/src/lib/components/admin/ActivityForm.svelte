@@ -5,6 +5,8 @@
 	import ActivityTypeSelect from '$lib/components/admin/ActivityTypeSelect.svelte';
 	import Dropdown from '$lib/components/shared/Dropdown.svelte';
 	import DatePicker from '$lib/components/DatePicker.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import Icon from '$lib/components/ui/Icon.svelte';
 	import { activityService } from '$lib/services/activity';
 	import { userService } from '$lib/services/user';
 	import { user } from '$lib/stores/auth.store';
@@ -17,6 +19,8 @@
 		forestStandId?: string | null;
 		redirectHref?: string;
 		submitLabel?: string;
+		/** Where the Tühista link goes; no link when omitted. */
+		cancelHref?: string;
 	};
 
 	let {
@@ -25,7 +29,8 @@
 		lockCadaster = false,
 		forestStandId = null,
 		redirectHref = '',
-		submitLabel = 'Logi tegevus'
+		submitLabel = 'Logi tegevus',
+		cancelHref = ''
 	}: Props = $props();
 
 	let isSubmitting = $state(false);
@@ -54,10 +59,7 @@
 			const users = await userService.getAll();
 			userOptions = users.map((u) => ({
 				value: u.id,
-				label:
-					`${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() ||
-					u.username ||
-					u.email
+				label: `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username || u.email
 			}));
 		} catch {
 			// leave userOptions empty; dropdown shows placeholder
@@ -152,136 +154,102 @@
 			isSubmitting = false;
 		}
 	}
-
 </script>
 
-<form id="activity-form" class="detail-form" onsubmit={submit}>
-	<section class="form-section">
-		<h2>Tegevuse põhiandmed</h2>
-		<div class="form-grid">
-			<label>
-				<span>Tegevuse tüüp</span>
-				<ActivityTypeSelect bind:value={activityTypeId} />
-			</label>
+<form id="activity-form" class="ui-card overflow-visible" onsubmit={submit}>
+	<div class="space-y-6 p-6">
+		<fieldset>
+			<legend class="ui-section-label">Põhiandmed</legend>
+			<div class="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+				<div class="ui-field">
+					<span class="ui-label">Tegevuse tüüp <span class="text-danger-600">*</span></span>
+					<ActivityTypeSelect bind:value={activityTypeId} />
+				</div>
 
-			<label>
 				<DatePicker label="Kuupäev" bind:value={date} placeholder="Vali kuupäev" />
-			</label>
 
-			<label>
-				<span>Kogus</span>
-				<input type="number" step="any" bind:value={quantity} />
-			</label>
+				<div class="ui-field">
+					<span class="ui-label">Taotluse staatus</span>
+					<Dropdown bind:value={applicationStatus} options={statusOptions} placeholder="—" />
+				</div>
 
-		<label>
-			<span>Ühik</span>
-			<Dropdown bind:value={unit} options={unitOptions} placeholder="Vali ühik" />
-		</label>
+				<label class="ui-field">
+					<span class="ui-label">Kogus</span>
+					<input type="number" step="any" bind:value={quantity} class="ui-input" />
+				</label>
 
-		<label>
-			<span>Taotluse staatus</span>
-			<Dropdown bind:value={applicationStatus} options={statusOptions} placeholder="—" />
-		</label>
-		</div>
-	</section>
+				<div class="ui-field">
+					<span class="ui-label">Ühik</span>
+					<Dropdown bind:value={unit} options={unitOptions} placeholder="Vali ühik" />
+				</div>
 
-	{#if isAdmin}
-		<section class="form-section">
-			<h2>Logija</h2>
-			<div class="form-grid">
-				<label>
-					<span>Logis kasutaja</span>
-					<Dropdown
-						bind:value={userId}
-						options={userOptions}
-						placeholder={isLoadingUsers ? 'Laadimine...' : 'Vali kasutaja'}
-					/>
+				{#if isAdmin}
+					<div class="ui-field">
+						<span class="ui-label">Logis kasutaja</span>
+						<Dropdown
+							bind:value={userId}
+							options={userOptions}
+							placeholder={isLoadingUsers ? 'Laadimine...' : 'Vali kasutaja'}
+						/>
+					</div>
+				{/if}
+			</div>
+		</fieldset>
+
+		<fieldset>
+			<legend class="ui-section-label">Kirjeldus ja märkused</legend>
+			<div class="mt-3 grid gap-4 lg:grid-cols-2">
+				<label class="ui-field">
+					<span class="ui-label">Kirjeldus <span class="text-danger-600">*</span></span>
+					<textarea
+						bind:value={description}
+						rows="4"
+						required
+						placeholder="Mida tehti?"
+						class="ui-input h-auto resize-y py-2 leading-relaxed"
+					></textarea>
+				</label>
+				<label class="ui-field">
+					<span class="ui-label">Märkused</span>
+					<textarea
+						bind:value={notes}
+						rows="4"
+						class="ui-input h-auto resize-y py-2 leading-relaxed"
+					></textarea>
 				</label>
 			</div>
-		</section>
-	{/if}
+		</fieldset>
 
-	<section class="form-section">
-		<h2>Kirjeldus ja märkused</h2>
-		<div class="form-grid">
-			<label class="full-width">
-				<span>Kirjeldus</span>
-				<textarea bind:value={description} rows="4" required></textarea>
-			</label>
-			<label class="full-width">
-				<span>Märkused</span>
-				<textarea bind:value={notes} rows="4"></textarea>
-			</label>
-		</div>
-	</section>
+		{#if errorMessage}
+			<p
+				class="flex items-center gap-2 rounded-control bg-danger-50 px-3 py-2 text-sm font-medium text-danger-600"
+				role="alert"
+			>
+				<Icon name="alert" size={15} />
+				{errorMessage}
+			</p>
+		{/if}
 
-	<div class="form-actions">
-		<button class="btn-save" type="submit" disabled={isSubmitting}>
+		{#if successMessage}
+			<p
+				class="flex items-center gap-2 rounded-control bg-forest-50 px-3 py-2 text-sm font-medium text-forest-800"
+				role="status"
+			>
+				<Icon name="check" size={15} />
+				{successMessage}
+			</p>
+		{/if}
+	</div>
+
+	<div
+		class="flex justify-end gap-2 rounded-b-card border-t border-line bg-surface-muted px-6 py-3"
+	>
+		{#if cancelHref}
+			<Button variant="ghost" href={cancelHref}>Tühista</Button>
+		{/if}
+		<Button variant="primary" type="submit" disabled={isSubmitting}>
+			<Icon name="activity" size={16} />
 			{isSubmitting ? 'Salvestamine...' : submitLabel}
-		</button>
+		</Button>
 	</div>
 </form>
-
-{#if errorMessage}
-	<p class="error">{errorMessage}</p>
-{/if}
-
-{#if successMessage}
-	<p class="success">{successMessage}</p>
-{/if}
-
-<style>
-	.detail-form {
-		display: grid;
-		gap: 1rem;
-	}
-	.form-section {
-		padding: 1rem;
-		border: 1px solid #cadbcf;
-		border-radius: 0.85rem;
-		background: #f9fcfa;
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-	}
-	h2 {
-		margin: 0 0 0.8rem;
-		font-size: 1.03rem;
-	}
-	.form-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: 0.75rem 1rem;
-	}
-	label {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-	}
-	.full-width {
-		grid-column: 1 / -1;
-	}
-	.form-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 1rem;
-	}
-	.btn-save {
-		padding: 0.62rem 1.1rem;
-		background: #1f5a42;
-		color: #f8fdfb;
-		border: 1px solid #184835;
-		font-weight: 700;
-		border-radius: 0.65rem;
-		box-shadow: 0 8px 16px rgba(31, 90, 66, 0.24);
-	}
-	.btn-save:hover {
-		background: #174a35;
-	}
-	.error {
-		margin-top: 0.75rem;
-		color: #b91c1c;
-	}
-	.success {
-		margin-top: 0.75rem;
-		color: #166534;
-	}
-</style>

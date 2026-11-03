@@ -84,11 +84,7 @@
 
 	function isToday(day: number): boolean {
 		const today = new Date();
-		return (
-			day === today.getDate() &&
-			month === today.getMonth() &&
-			year === today.getFullYear()
-		);
+		return day === today.getDate() && month === today.getMonth() && year === today.getFullYear();
 	}
 
 	function isSelected(day: number): boolean {
@@ -137,7 +133,13 @@
 		aria-expanded={isOpen}
 	>
 		<span class="input-value">{value || placeholder}</span>
-		<svg class="calendar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+		<svg
+			class="calendar-icon"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2"
+		>
 			<rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
 			<line x1="16" y1="2" x2="16" y2="6" />
 			<line x1="8" y1="2" x2="8" y2="6" />
@@ -149,13 +151,27 @@
 		<div class="calendar-popup" role="dialog" aria-modal="true" aria-label="Kuupäeva valik">
 			<div class="calendar-header">
 				<button type="button" class="nav-btn" onclick={prevMonth} aria-label="Eelmine kuu">
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+					<svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
 						<path d="M15 18l-6-6 6-6" />
 					</svg>
 				</button>
 				<span class="month-year">{monthNames[month]} {year}</span>
 				<button type="button" class="nav-btn" onclick={nextMonth} aria-label="Järgmine kuu">
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+					<svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
 						<path d="M9 18l6-6-6-6" />
 					</svg>
 				</button>
@@ -189,15 +205,16 @@
 <style>
 	.date-picker-container {
 		position: relative;
-		display: inline-flex;
+		display: flex;
+		width: 100%;
 		flex-direction: column;
-		gap: 0.25rem;
+		gap: 0.375rem;
 	}
 
 	.picker-label {
-		font-size: 0.875rem;
-		color: #475569;
-		font-weight: 500;
+		font-size: 0.8125rem;
+		color: var(--ink-muted);
+		font-weight: 600;
 	}
 
 	.date-input-button {
@@ -205,28 +222,32 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-		padding: 0.5rem 0.75rem;
-		background: #fcfdfc;
-		border: 1px solid #cad6cf;
-		border-radius: 0.5rem;
-		font-size: 0.875rem;
-		color: #1f2a24;
-		cursor: pointer;
-		transition: all 0.2s ease;
-		min-height: 48px;
-		text-align: left;
 		width: 100%;
+		height: 2.5rem;
+		padding: 0 0.75rem;
+		background: var(--surface);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--r-control);
+		box-shadow: 0 1px 2px rgba(16, 32, 24, 0.05);
+		color: var(--ink);
+		font-size: 0.875rem;
+		font-family: inherit;
+		text-align: left;
+		cursor: pointer;
+		transition:
+			border-color 0.15s ease,
+			box-shadow 0.15s ease;
 	}
 
 	.date-input-button:hover {
-		border-color: #1f5a42;
-		background: #f4f7f5;
+		border-color: var(--forest-300);
 	}
 
-	.date-input-button:focus-visible {
+	.date-input-button:focus-visible,
+	.date-input-button[aria-expanded='true'] {
 		outline: none;
-		border-color: #1f5a42;
-		box-shadow: 0 0 0 3px rgba(31, 90, 66, 0.12);
+		border-color: var(--forest-500);
+		box-shadow: var(--ring-focus);
 	}
 
 	.input-value {
@@ -239,9 +260,9 @@
 	}
 
 	.calendar-icon {
-		width: 1.25rem;
-		height: 1.25rem;
-		color: #637a55;
+		width: 1.125rem;
+		height: 1.125rem;
+		color: var(--ink-subtle);
 		flex-shrink: 0;
 	}
 

@@ -55,13 +55,7 @@
 <svelte:window onclick={handleWindowClick} onkeydown={handleKeydown} />
 
 <div class="dropdown" bind:this={container}>
-	<button
-		type="button"
-		class="dropdown-trigger"
-		onclick={toggle}
-		aria-expanded={isOpen}
-		disabled={disabled}
-	>
+	<button type="button" class="dropdown-trigger" onclick={toggle} aria-expanded={isOpen} {disabled}>
 		<span class="dropdown-label">{selectedLabel || placeholder}</span>
 		<svg
 			class="dropdown-arrow"
@@ -115,14 +109,16 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		width: 100%;
-		padding: 0.5rem 0.75rem;
+		height: 2.5rem;
+		padding: 0 0.75rem;
 		min-width: 160px;
-		border: 1px solid #cad6cf;
-		border-radius: 0.6rem;
-		background: #fcfdfc;
-		color: #1f2a24;
-		font-size: 0.9rem;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--r-control);
+		background: var(--surface);
+		color: var(--ink);
+		font-size: 0.875rem;
 		font-family: inherit;
+		box-shadow: 0 1px 2px rgba(16, 32, 24, 0.05);
 		cursor: pointer;
 		transition:
 			border-color 0.15s ease,
@@ -130,18 +126,26 @@
 	}
 
 	.dropdown-trigger:hover:not(:disabled) {
-		border-color: #96b1a4;
+		border-color: var(--forest-300);
 	}
 
-	.dropdown-trigger:focus {
+	.dropdown-trigger:focus-visible,
+	.dropdown-trigger[aria-expanded='true'] {
 		outline: none;
-		border-color: #1f5a42;
-		box-shadow: 0 0 0 3px rgba(31, 90, 66, 0.12);
+		border-color: var(--forest-500);
+		box-shadow: var(--ring-focus);
 	}
 
+	/* Disabled reads as a read-only field, matching .ui-input[readonly] */
 	.dropdown-trigger:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
+		border-color: var(--line);
+		background: var(--surface-muted);
+		box-shadow: none;
+		cursor: default;
+	}
+
+	.dropdown-trigger:disabled .dropdown-arrow {
+		opacity: 0.35;
 	}
 
 	.dropdown-label {
@@ -154,7 +158,7 @@
 		width: 1rem;
 		height: 1rem;
 		flex-shrink: 0;
-		color: #56645d;
+		color: var(--ink-subtle);
 		transition: transform 0.2s ease;
 	}
 
@@ -164,63 +168,54 @@
 
 	.dropdown-menu {
 		position: absolute;
-		top: calc(100% + 4px);
+		top: calc(100% + 6px);
 		left: 0;
 		right: 0;
 		z-index: 50;
-		background: #fcfdfc !important;
-		border: 1px solid #cad6cf;
-		border-radius: 0.6rem;
-		box-shadow: 0 4px 14px rgba(21, 41, 32, 0.12);
-		max-height: 240px;
+		padding: 0.25rem;
+		background: var(--surface) !important;
+		border: 1px solid var(--line);
+		border-radius: var(--r-control);
+		box-shadow: var(--sh-pop);
+		max-height: 260px;
 		overflow-y: auto;
 	}
 
 	.dropdown-option {
 		display: block;
 		width: 100%;
-		padding: 0.6rem 0.75rem;
+		padding: 0.5rem 0.625rem;
 		border: none !important;
+		border-radius: 0.4rem;
 		background: transparent !important;
-		color: #1f2a24;
-		font-size: 0.9rem;
+		color: var(--ink);
+		font-size: 0.875rem;
 		font-family: inherit;
 		text-align: left;
 		cursor: pointer;
-		transition: background 0.15s ease;
+		transition: background 0.12s ease;
 	}
 
 	.dropdown-option:hover {
-		background: #174834 !important;
-		color: #ffffff !important;
+		background: var(--forest-50) !important;
+		color: var(--forest-900) !important;
 	}
 
 	.dropdown-option.selected {
-		background: #1f5a42 !important;
-		color: #ffffff !important;
+		background: var(--forest-100) !important;
+		color: var(--forest-900) !important;
 		font-weight: 600;
 	}
 
-	.dropdown-option:first-child {
-		border-radius: 0.6rem 0.6rem 0 0;
-	}
-
-	.dropdown-option:last-child {
-		border-radius: 0 0 0.6rem 0.6rem;
-	}
-
-	.dropdown-menu:has(.dropdown-option:first-child:last-child) .dropdown-option {
-		border-radius: 0.6rem;
-	}
-
 	.dropdown-empty {
-		padding: 0.6rem 0.75rem;
-		color: #56645d;
+		padding: 0.5rem 0.625rem;
+		color: var(--ink-muted);
 		font-size: 0.85rem;
 	}
 
 	.dropdown-footer {
-		border-top: 1px solid #cad6cf;
-		padding: 0.6rem 0.75rem;
+		border-top: 1px solid var(--line);
+		margin-top: 0.25rem;
+		padding: 0.5rem 0.625rem;
 	}
 </style>
