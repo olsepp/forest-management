@@ -5,7 +5,10 @@
 	import CadastralMap from '$lib/components/shared/CadastralMap.svelte';
 	import FscBadge from '$lib/components/shared/FscBadge.svelte';
 	import WorkOrderModal from '$lib/components/admin/WorkOrderModal.svelte';
-import type {
+	import Badge from '$lib/components/ui/Badge.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import Icon from '$lib/components/ui/Icon.svelte';
+	import type {
 		ForestStandListDto,
 		CadasterDto,
 		CadasterUpdateDto,
@@ -24,7 +27,7 @@ import type {
 	} = $props();
 
 	let cadaster = $derived(data.cadaster);
-	let forestStands = $derived(data.forestStands ?? []);
+	let forestStands = $derived(sortForestStandsByNumber(data.forestStands ?? []));
 	let activities = $derived(data.activities ?? []);
 	let isLoading = $derived(!cadaster);
 	let isSaving = $state(false);
@@ -141,6 +144,34 @@ import type {
 		}
 	}
 
+	function startEdit() {
+		successMessage = '';
+		errorMessage = '';
+		isEditMode = true;
+	}
+
+	function cancelEdit() {
+		if (cadaster) fillForm(cadaster);
+		errorMessage = '';
+		isEditMode = false;
+	}
+
+	function formatNumber(value: number | null | undefined, unit = ''): string {
+		if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+		const formatted = value.toLocaleString('et-EE', { maximumFractionDigits: 2 });
+		return unit ? `${formatted} ${unit}` : formatted;
+	}
+
+	const areaFields = [
+		{ key: 'forestArea', label: 'Metsamaa' },
+		{ key: 'arableArea', label: 'Haritav maa' },
+		{ key: 'grasslandArea', label: 'Rohumaa' },
+		{ key: 'yardArea', label: 'Õueala' },
+		{ key: 'buildingFootprintArea', label: 'Hoonete alune' },
+		{ key: 'underwaterArea', label: 'Veealune' },
+		{ key: 'otherArea', label: 'Muu' }
+	] as const;
+
 	$effect(() => {
 		if (cadaster) {
 			fillForm(cadaster);
@@ -149,219 +180,284 @@ import type {
 </script>
 
 {#if isLoading}
-	<p>Laetakse katastrit...</p>
+	<div class="flex items-center gap-3 py-16 text-sm text-ink-muted">
+		<span class="size-4 animate-spin rounded-full border-2 border-forest-200 border-t-forest-600"
+		></span>
+		Laetakse katastrit...
+	</div>
 {:else if cadaster}
-	<div class="detail-page">
-		<p class="breadcrumb">
-			<a href={resolve('/admin/[CompanyId]/landproperty', { CompanyId: companyId })}
-				>← Tagasi kinnistute juurde</a
-			>
-		</p>
-
-		<header class="page-head">
-			<div>
-				<p class="eyebrow">Kataster</p>
-				<h1>{cadaster.cadastralNumber}</h1>
-			</div>
-			<div class="head-actions">
+	<div class="space-y-6">
+		<div>
+			<nav class="flex flex-wrap items-center gap-1.5 text-sm text-ink-muted" aria-label="Asukoht">
 				<a
-					class="btn-log-activity"
-					href={resolve('/admin/[CompanyId]/cadaster/[CadasterId]/activity/new', {
-						CompanyId: companyId,
-						CadasterId: cadaster.id
-					})}>Logi tegevus</a
+					class="font-medium transition-colors hover:text-forest-700"
+					href={resolve('/admin/[CompanyId]/landproperty', { CompanyId: companyId })}>Kinnistud</a
 				>
-				<button
-					type="button"
-					class="btn-log-activity"
-					onclick={() => (showWorkOrderModal = true)}
-					disabled={isLoading}
-				>
-					Saada töökäsk
-				</button>
-				<button
-					type="button"
-					class="mode-btn"
-					onclick={() => (isEditMode = !isEditMode)}
-					disabled={isSaving}
-				>
-					{isEditMode ? 'Tühista muutmine' : 'Luba muutmine'}
-				</button>
-			</div>
-		</header>
-
-		<section class="meta-grid">
-			<article class="meta-card">
-				<p class="meta-label">Katastri ID</p>
-				<p class="meta-value mono">{cadaster.id}</p>
-			</article>
-		<article class="meta-card">
-			<p class="meta-label">Kinnistu</p>
-			<p class="meta-value">
+				<Icon name="chevron-right" size={14} class="text-ink-subtle" />
 				<a
+					class="font-medium transition-colors hover:text-forest-700"
 					href={resolve('/admin/[CompanyId]/landproperty/[LandPropertyId]', {
 						CompanyId: companyId,
 						LandPropertyId: cadaster.landPropertyId
 					})}>{cadaster.landPropertyName}</a
 				>
-				<FscBadge isFsc={cadaster.landPropertyIsFsc} />
-			</p>
-		</article>
+				<Icon name="chevron-right" size={14} class="text-ink-subtle" />
+				<span class="text-ink tabular-nums">{cadaster.cadastralNumber}</span>
+			</nav>
 
-			<article class="meta-card">
-				<p class="meta-label">Katastrinumber</p>
-				<p class="meta-value">{cadaster.cadastralNumber}</p>
-			</article>
-		</section>
-
-		<form id="cadaster-form" onsubmit={saveCadaster} class="detail-form">
-			<section class="form-section">
-				<h2>Detailid</h2>
-				<div class="form-grid">
-					<label
-						><span>Boniteet</span><input
-							type="number"
-							min="0"
-							max="4"
-							bind:value={form.soilQualityIndex}
-							readonly={!isEditMode}
-						/></label
-					>
-					<label
-						><span>Arvutatud maht (tm)</span><input
-							type="number"
-							bind:value={form.calculatedVolume}
-							readonly={!isEditMode}
-						/></label
-					>
-					<label
-						><span>Mahukasv (tm/a)</span><input
-							type="number"
-							step="any"
-							bind:value={form.volumeGrowth}
-							readonly={!isEditMode}
-						/></label
-					>
-				</div>
-			</section>
-
-			<section class="form-section">
-				<h2>Pindala jaotus</h2>
-				<div class="form-grid">
-					<label
-						><span>Metsamaa pindala</span><input
-							type="number"
-							step="any"
-							bind:value={form.forestArea}
-							readonly={!isEditMode}
-						/></label
-					>
-					<label
-						><span>Haritava maa pindala</span><input
-							type="number"
-							step="any"
-							bind:value={form.arableArea}
-							readonly={!isEditMode}
-						/></label
-					>
-					<label
-						><span>Rohumaa pindala</span><input
-							type="number"
-							step="any"
-							bind:value={form.grasslandArea}
-							readonly={!isEditMode}
-						/></label
-					>
-					<label
-						><span>Õueala pindala</span><input
-							type="number"
-							step="any"
-							bind:value={form.yardArea}
-							readonly={!isEditMode}
-						/></label
-					>
-					<label
-						><span>Hoonete alune pindala</span><input
-							type="number"
-							step="any"
-							bind:value={form.buildingFootprintArea}
-							readonly={!isEditMode}
-						/></label
-					>
-					<label
-						><span>Veealune pindala</span><input
-							type="number"
-							step="any"
-							bind:value={form.underwaterArea}
-							readonly={!isEditMode}
-						/></label
-					>
-					<label
-						><span>Muu pindala</span><input
-							type="number"
-							step="any"
-							bind:value={form.otherArea}
-							readonly={!isEditMode}
-						/></label
-					>
-				</div>
-			</section>
-
-			<div class="form-actions">
-				<button class="btn-save" type="submit" disabled={isSaving || !isEditMode}
-					>{isSaving ? 'Salvestamine...' : 'Salvesta muudatused'}</button
-				>
-			</div>
-		</form>
-
-		<section class="form-section">
-			<h2>Eraldised</h2>
-			{#if forestStands.length === 0}
-				<p class="message">Eraldisi ei leitud.</p>
-			{:else}
-				<div class="stand-button-grid stands-mobile" aria-label="Eraldised">
-					{#each forestStands as stand (stand.id)}
+			<header class="mt-3 flex flex-wrap items-start justify-between gap-4">
+				<div class="min-w-0">
+					<p class="text-xs font-semibold tracking-wider text-forest-600 uppercase">Kataster</p>
+					<h1 class="mt-1 text-2xl font-bold tracking-tight text-ink tabular-nums">
+						{cadaster.cadastralNumber}
+					</h1>
+					<div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+						<span>Kinnistu</span>
 						<a
-							class="stand-button"
-							href={resolve('/admin/[CompanyId]/foreststand/[ForestStandId]', {
+							class="font-semibold text-forest-700 hover:underline"
+							href={resolve('/admin/[CompanyId]/landproperty/[LandPropertyId]', {
 								CompanyId: companyId,
-								ForestStandId: stand.id
-							})}
-							aria-label={`Ava eraldis ${stand.number}`}
+								LandPropertyId: cadaster.landPropertyId
+							})}>{cadaster.landPropertyName}</a
 						>
-							#{stand.number}
-						</a>
-					{/each}
+						<FscBadge isFsc={cadaster.landPropertyIsFsc} />
+					</div>
 				</div>
-			{/if}
+				<div class="flex flex-wrap gap-2">
+					<Button
+						variant="primary"
+						href={resolve('/admin/[CompanyId]/cadaster/[CadasterId]/activity/new', {
+							CompanyId: companyId,
+							CadasterId: cadaster.id
+						})}
+					>
+						<Icon name="activity" size={16} />
+						Logi tegevus
+					</Button>
+					<Button onclick={() => (showWorkOrderModal = true)} disabled={isLoading}>
+						<Icon name="clipboard" size={16} />
+						Saada töökäsk
+					</Button>
+					{#if !isEditMode}
+						<Button onclick={startEdit} disabled={isSaving}>Luba muutmine</Button>
+					{/if}
+				</div>
+			</header>
+		</div>
+
+		<!-- Key figures -->
+		<div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+			<div class="ui-stat">
+				<p class="ui-stat-label">Metsamaa</p>
+				<p class="ui-stat-value">{formatNumber(cadaster.forestArea, 'ha')}</p>
+			</div>
+			<div class="ui-stat">
+				<p class="ui-stat-label">Arvutatud maht</p>
+				<p class="ui-stat-value">{formatNumber(cadaster.calculatedVolume, 'tm')}</p>
+			</div>
+			<div class="ui-stat">
+				<p class="ui-stat-label">Mahukasv</p>
+				<p class="ui-stat-value">{formatNumber(cadaster.volumeGrowth, 'tm/a')}</p>
+			</div>
+			<div class="ui-stat">
+				<p class="ui-stat-label">Boniteet</p>
+				<p class="ui-stat-value">{formatNumber(cadaster.soilQualityIndex)}</p>
+			</div>
+		</div>
+
+		<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+			<!-- Editable details -->
+			<form
+				id="cadaster-form"
+				onsubmit={saveCadaster}
+				class="ui-card self-start"
+				class:ui-card-editing={isEditMode}
+			>
+				<div class="ui-card-title flex items-center justify-between">
+					<h2>Andmed</h2>
+					{#if isEditMode}
+						<Badge tone="forest">Muutmisrežiim</Badge>
+					{:else}
+						<span class="text-xs font-medium text-ink-subtle"
+							>Muutmiseks vajuta „Luba muutmine”</span
+						>
+					{/if}
+				</div>
+
+				<div class="space-y-6 p-5">
+					<fieldset>
+						<legend class="ui-section-label">Detailid</legend>
+						<div class="mt-3 grid gap-4 sm:grid-cols-3">
+							<label class="ui-field">
+								<span class="ui-label">Boniteet</span>
+								<input
+									type="number"
+									min="0"
+									max="4"
+									bind:value={form.soilQualityIndex}
+									readonly={!isEditMode}
+									class="ui-input"
+								/>
+							</label>
+							<label class="ui-field">
+								<span class="ui-label">Arvutatud maht (tm)</span>
+								<input
+									type="number"
+									bind:value={form.calculatedVolume}
+									readonly={!isEditMode}
+									class="ui-input"
+								/>
+							</label>
+							<label class="ui-field">
+								<span class="ui-label">Mahukasv (tm/a)</span>
+								<input
+									type="number"
+									step="any"
+									bind:value={form.volumeGrowth}
+									readonly={!isEditMode}
+									class="ui-input"
+								/>
+							</label>
+						</div>
+					</fieldset>
+
+					<fieldset>
+						<legend class="ui-section-label">Pindala jaotus</legend>
+						<div class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+							{#each areaFields as field (field.key)}
+								<label class="ui-field">
+									<span class="ui-label">{field.label}</span>
+									<input
+										type="number"
+										step="any"
+										bind:value={form[field.key]}
+										readonly={!isEditMode}
+										class="ui-input"
+									/>
+								</label>
+							{/each}
+						</div>
+					</fieldset>
+				</div>
+
+				{#if errorMessage || successMessage}
+					<div class="px-5 pb-4">
+						{#if errorMessage}
+							<p class="rounded-control bg-danger-50 px-3 py-2 text-sm font-medium text-danger-600">
+								{errorMessage}
+							</p>
+						{:else}
+							<p class="rounded-control bg-forest-50 px-3 py-2 text-sm font-medium text-forest-800">
+								{successMessage}
+							</p>
+						{/if}
+					</div>
+				{/if}
+
+				{#if isEditMode}
+					<div class="flex justify-end gap-2 border-t border-line bg-surface-muted px-5 py-3">
+						<Button variant="ghost" onclick={cancelEdit} disabled={isSaving}>Tühista</Button>
+						<Button variant="primary" type="submit" disabled={isSaving}>
+							{isSaving ? 'Salvestamine...' : 'Salvesta muudatused'}
+						</Button>
+					</div>
+				{/if}
+			</form>
+
+			<!-- Forest stands: one button per stand -->
+			<section class="ui-card self-start">
+				<div class="ui-card-title flex items-center justify-between">
+					<h2>Eraldised</h2>
+					<span class="ui-count">{forestStands.length}</span>
+				</div>
+				{#if forestStands.length === 0}
+					<div class="flex flex-col items-center px-6 py-10 text-center">
+						<span class="grid size-11 place-items-center rounded-full bg-forest-50 text-forest-600">
+							<Icon name="tree" size={20} />
+						</span>
+						<p class="mt-3 text-sm text-ink-muted">Eraldisi ei leitud.</p>
+					</div>
+				{:else}
+					<div class="grid grid-cols-2 gap-2.5 p-4" aria-label="Eraldised">
+						{#each forestStands as stand (stand.id)}
+							<a
+								class="stand-tile"
+								class:inactive={!stand.isActive}
+								href={resolve('/admin/[CompanyId]/foreststand/[ForestStandId]', {
+									CompanyId: companyId,
+									ForestStandId: stand.id
+								})}
+								aria-label={`Ava eraldis ${stand.number}`}
+							>
+								<span class="flex items-center justify-between">
+									<span class="text-lg font-bold tabular-nums">#{stand.number}</span>
+									<Icon name="arrow-right" size={15} class="stand-arrow" />
+								</span>
+								<span class="mt-1 block text-xs tabular-nums opacity-80">
+									{formatNumber(stand.area, 'ha')} · {formatNumber(stand.totalVolume, 'tm')}
+								</span>
+							</a>
+						{/each}
+					</div>
+				{/if}
+			</section>
+		</div>
+
+		<!-- Map -->
+		<section class="ui-card">
+			<div class="ui-card-title flex items-center gap-2">
+				<Icon name="map" size={17} class="text-forest-600" />
+				<h2>Katastriüksus kaardil</h2>
+			</div>
+			<div class="map-wrap">
+				<CadastralMap tunnus={cadaster.cadastralNumber} />
+			</div>
 		</section>
 
-		<section class="form-section">
-			<h2>Tegevused</h2>
+		<!-- Activities -->
+		<section class="ui-card">
+			<div class="ui-card-title flex items-center justify-between">
+				<h2>Tegevused</h2>
+				<span class="ui-count">{activities.length}</span>
+			</div>
 			{#if activities.length === 0}
-				<p class="message">Ei leitud.</p>
+				<div class="flex flex-col items-center px-6 py-12 text-center">
+					<span class="grid size-11 place-items-center rounded-full bg-forest-50 text-forest-600">
+						<Icon name="activity" size={20} />
+					</span>
+					<p class="mt-3 text-sm text-ink-muted">Selle katastri tegevusi ei leitud.</p>
+				</div>
 			{:else}
-				<div class="table-wrapper">
-					<table>
+				<div class="overflow-x-auto">
+					<table class="w-full text-left text-sm whitespace-nowrap">
 						<thead>
-							<tr>
-								<th>Kuupäev</th>
-								<th>Tüüp</th>
-								<th>Eraldis</th>
-								<th>Kasutaja</th>
-								<th>Kogus</th>
-								<th>Kirjeldus</th>
+							<tr class="ui-thead-row">
+								<th class="ui-th">Kuupäev</th>
+								<th class="ui-th">Tüüp</th>
+								<th class="ui-th">Eraldis</th>
+								<th class="ui-th">Kasutaja</th>
+								<th class="ui-th text-right">Kogus</th>
+								<th class="ui-th">Kirjeldus</th>
 							</tr>
 						</thead>
-						<tbody>
-							{#each activities as activity (activity.id)}
-								<tr>
-									<td>{formatDateTime(activity.date)}</td>
-									<td>{activity.activityTypeName || '—'}</td>
-									<td>{forestStandLabel(activity)}</td>
-									<td>{formatUserName(activity) || '—'}</td>
-									<td>{formatActivityQuantity(activity)}</td>
-									<td>{activity.description || '—'}</td>
+						<tbody class="divide-y divide-line">
+							{#each activities as activity, i (activity.id)}
+								<tr
+									class="transition-colors hover:bg-forest-100/60 {i % 2 === 1
+										? 'bg-surface-stripe'
+										: ''}"
+								>
+									<td class="ui-td text-ink tabular-nums">{formatDateTime(activity.date)}</td>
+									<td class="ui-td font-semibold text-ink">{activity.activityTypeName || '—'}</td>
+									<td class="ui-td text-ink tabular-nums">{forestStandLabel(activity)}</td>
+									<td class="ui-td text-ink">{formatUserName(activity) || '—'}</td>
+									<td class="ui-td text-right text-ink tabular-nums"
+										>{formatActivityQuantity(activity)}</td
+									>
+									<td
+										class="ui-td max-w-md truncate text-ink-muted"
+										title={activity.description || undefined}>{activity.description || '—'}</td
+									>
 								</tr>
 							{/each}
 						</tbody>
@@ -369,225 +465,67 @@ import type {
 				</div>
 			{/if}
 		</section>
-
-		{#if errorMessage}
-			<p class="message error">{errorMessage}</p>
-		{/if}
-		{#if successMessage}
-			<p class="message success">{successMessage}</p>
-		{/if}
-
-		<section class="form-section">
-			<h2>Katastriüksus kaardil</h2>
-			<CadastralMap tunnus={cadaster.cadastralNumber} />
-		</section>
 	</div>
 {/if}
 
-<style>
-	.detail-page {
-		display: grid;
-		gap: 1rem;
-		padding: 0.9rem;
-		border: 1px solid #d7e3dc;
-		border-radius: 1rem;
-		background: #eef5f1;
-	}
-	.breadcrumb {
-		margin: 0;
-	}
-	.page-head {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 1rem;
-	}
-	.eyebrow {
-		margin: 0;
-		font-size: 0.78rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		font-weight: 700;
-	}
-	h1 {
-		margin: 0.2rem 0 0.35rem;
-		font-size: 1.6rem;
-	}
-
-	.head-actions {
-		display: flex;
-		gap: 0.6rem;
-		align-items: center;
-	}
-	.btn-log-activity {
-		white-space: nowrap;
-		padding: 0.58rem 1rem;
-		background: #1f5a42;
-		color: #f7fcf9;
-		border: 1px solid #184835;
-		border-radius: 0.65rem;
-		font-weight: 700;
-		box-shadow: 0 8px 16px rgba(31, 90, 66, 0.24);
-		text-decoration: none;
-	}
-	.btn-log-activity:hover {
-		background: #174a35;
-		color: #ffffff;
-		text-decoration: none;
-	}
-	.mode-btn {
-		padding: 0.58rem 1rem;
-		background: #2f5f49;
-		color: #f6fbf8;
-		border: 1px solid #264735;
-		border-radius: 0.65rem;
-		box-shadow: 0 6px 14px rgba(29, 61, 46, 0.2);
-	}
-	.mode-btn:hover {
-		background: #274f3d;
-		cursor: pointer;
-	}
-	.meta-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: 0.8rem;
-	}
-	.meta-card {
-		padding: 0.9rem;
-		border: 1px solid #c9dace;
-		border-radius: 0.75rem;
-		background: #f4faf6;
-	}
-	.meta-label {
-		margin: 0;
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-	}
-	.meta-value {
-		margin: 0.35rem 0 0;
-		font-size: 1rem;
-		font-weight: 600;
-	}
-	.mono {
-		font-family:
-			ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-		font-size: 0.88rem;
-	}
-	.detail-form {
-		display: grid;
-		gap: 1rem;
-	}
-	.form-section {
-		padding: 1rem;
-		border: 1px solid #cadbcf;
-		border-radius: 0.85rem;
-		background: #f9fcfa;
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-	}
-	h2 {
-		margin: 0 0 0.8rem;
-		font-size: 1.03rem;
-	}
-	.form-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: 0.75rem 1rem;
-	}
-	label {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-	}
-	.form-actions {
-		display: flex;
-		justify-content: flex-end;
-	}
-	.btn-save {
-		padding: 0.62rem 1.1rem;
-		background: #1f5a42;
-		color: #f8fdfb;
-		border: 1px solid #184835;
-		font-weight: 700;
-		border-radius: 0.65rem;
-		box-shadow: 0 8px 16px rgba(31, 90, 66, 0.24);
-	}
-	.btn-save:hover {
-		background: #174a35;
-	}
-	.message {
-		margin: 0;
-		padding: 0.7rem 0.9rem;
-		border-radius: 0.65rem;
-	}
-	.stand-button-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-		gap: 0.55rem;
-	}
-
-	.stand-button {
-		text-decoration: none;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 3rem;
-		padding: 0 0.5rem;
-		border: 1px solid #1f5a42;
-		background: linear-gradient(180deg, #2a6b4f 0%, #1f5a42 100%);
-		box-shadow: 0 6px 16px rgba(15, 42, 31, 0.22);
-		color: #f3fbf7;
-		border-radius: 0.82rem;
-		font-size: 0.95rem;
-		font-weight: 700;
-		white-space: normal;
-		text-align: center;
-	}
-
-	.stand-button:hover {
-		background: linear-gradient(180deg, #2f7657 0%, #245f46 100%);
-		border-color: #184736;
-		color: #ffffff !important;
-		text-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-		text-decoration: none;
-	}
-
-	.stand-button:active {
-		transform: translateY(1px);
-		box-shadow: 0 3px 10px rgba(15, 42, 31, 0.2);
-	}
-	.success {
-		background: #e6f7ea;
-	}
-	.table-wrapper {
-		overflow-x: auto;
-	}
-
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		background: #f9fcfa;
-		border: 1px solid #d8e5dd;
-		border-radius: 0.75rem;
-		overflow: hidden;
-	}
-
-	th,
-	td {
-		padding: 0.65rem 0.75rem;
-		text-align: left;
-		border-bottom: 1px solid #e3ece7;
-		white-space: nowrap;
-	}
-
-	tbody tr:last-child td {
-		border-bottom: none;
-	}
-</style>
 <WorkOrderModal
 	open={showWorkOrderModal}
 	cadasterId={cadaster?.id ?? ''}
 	forestStandId={null}
+	workOrder={null}
 	onclose={() => (showWorkOrderModal = false)}
 	oncreated={() => {}}
 />
+
+<style>
+	.stand-tile {
+		display: block;
+		border-radius: 0.75rem;
+		background: var(--forest-700);
+		padding: 0.75rem 0.875rem;
+		color: #fff;
+		box-shadow: 0 1px 2px rgba(16, 32, 24, 0.12);
+		transition:
+			background-color 0.15s ease,
+			transform 0.1s ease;
+	}
+
+	.stand-tile:hover {
+		background: var(--forest-800);
+	}
+
+	.stand-tile:active {
+		transform: translateY(1px);
+	}
+
+	.stand-tile:focus-visible {
+		outline: none;
+		box-shadow: 0 0 0 3px rgba(43, 111, 82, 0.35);
+	}
+
+	.stand-tile.inactive {
+		background: var(--forest-50);
+		color: var(--forest-900);
+		box-shadow: inset 0 0 0 1px var(--forest-200);
+	}
+
+	.stand-tile.inactive:hover {
+		background: var(--forest-100);
+	}
+
+	.stand-tile :global(.stand-arrow) {
+		opacity: 0.6;
+		transition:
+			transform 0.15s ease,
+			opacity 0.15s ease;
+	}
+
+	.stand-tile:hover :global(.stand-arrow) {
+		opacity: 1;
+		transform: translateX(2px);
+	}
+
+	.map-wrap :global(.map) {
+		border-radius: 0;
+	}
+</style>

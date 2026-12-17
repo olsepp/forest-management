@@ -2,6 +2,8 @@
 	let { children } = $props();
 </script>
 
-<section class="admin-content">
-	{@render children()}
-</section>
+<main class="min-w-0 flex-1">
+	<div class="mx-auto w-full max-w-[1400px] px-8 py-8">
+		{@render children()}
+	</div>
+</main>

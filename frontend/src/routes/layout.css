@@ -1,11 +1,90 @@
 @import 'tailwindcss';
+@import '../lib/styles/ui.css';
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
 
+/*
+ * Design tokens. Plain custom properties so scoped <style> blocks can use them,
+ * mapped into Tailwind below so utilities like `bg-forest-700` / `text-ink-muted` work.
+ */
 :root {
+	--forest-50: #f3f8f5;
+	--forest-100: #e3f0e8;
+	--forest-200: #c7e0d2;
+	--forest-300: #9cc8b1;
+	--forest-400: #68a888;
+	--forest-500: #3f8a68;
+	--forest-600: #2b6f52;
+	--forest-700: #1f5a42;
+	--forest-800: #174834;
+	--forest-900: #12382a;
+	--forest-950: #0b2219;
+
+	--canvas: #e9eeeb;
+	--surface: #ffffff;
+	--surface-muted: #f8faf9;
+	--surface-stripe: #edf3ef;
+	--line: #e3e8e5;
+	--line-strong: #cfd8d3;
+	--ink: #17231d;
+	--ink-muted: #56665e;
+	--ink-subtle: #8a978f;
+
+	/* single-series chart colour; validated (lightness, chroma, contrast) against the white surface */
+	--chart-1: #22875a;
+
+	--amber-50: #fdf6e7;
+	--amber-700: #8a5a12;
+	--danger-50: #fdf0ee;
+	--danger-600: #b42318;
+
+	--r-control: 0.625rem;
+	--r-card: 0.875rem;
+	--sh-card: 0 1px 2px rgba(16, 32, 24, 0.04), 0 1px 3px rgba(16, 32, 24, 0.06);
+	--sh-pop: 0 10px 30px rgba(16, 32, 24, 0.12), 0 2px 6px rgba(16, 32, 24, 0.06);
+	--ring-focus: 0 0 0 3px rgba(43, 111, 82, 0.22);
+
+	/* legacy aliases, still referenced by older pages */
 	--forest-bg-base: #e3e3e3;
 	--forest-ink-soft: #4f8a67;
 	--forest-ink-deep: #2f6c49;
+}
+
+@theme inline {
+	--color-forest-50: var(--forest-50);
+	--color-forest-100: var(--forest-100);
+	--color-forest-200: var(--forest-200);
+	--color-forest-300: var(--forest-300);
+	--color-forest-400: var(--forest-400);
+	--color-forest-500: var(--forest-500);
+	--color-forest-600: var(--forest-600);
+	--color-forest-700: var(--forest-700);
+	--color-forest-800: var(--forest-800);
+	--color-forest-900: var(--forest-900);
+	--color-forest-950: var(--forest-950);
+
+	--color-canvas: var(--canvas);
+	--color-surface: var(--surface);
+	--color-surface-muted: var(--surface-muted);
+	--color-surface-stripe: var(--surface-stripe);
+	--color-line: var(--line);
+	--color-line-strong: var(--line-strong);
+	--color-ink: var(--ink);
+	--color-ink-muted: var(--ink-muted);
+	--color-ink-subtle: var(--ink-subtle);
+	--color-amber-50: var(--amber-50);
+	--color-amber-700: var(--amber-700);
+	--color-danger-50: var(--danger-50);
+	--color-danger-600: var(--danger-600);
+
+	--radius-control: var(--r-control);
+	--radius-card: var(--r-card);
+	--shadow-card: var(--sh-card);
+	--shadow-pop: var(--sh-pop);
+}
+
+body {
+	-webkit-font-smoothing: antialiased;
 }
 
 html,

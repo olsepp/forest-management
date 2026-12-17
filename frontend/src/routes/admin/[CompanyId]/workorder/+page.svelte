@@ -5,6 +5,10 @@
 	import { formatUserName } from '$lib/utils/format-user';
 	import type { WorkOrderDto } from '$lib/dtos/workorder/workorder.dto';
 	import WorkOrderModal from '$lib/components/admin/WorkOrderModal.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
+	import Icon from '$lib/components/ui/Icon.svelte';
 
 	const companyId = $derived($page.params.CompanyId ?? '');
 
@@ -20,9 +24,7 @@
 	let editingWorkOrder = $state<WorkOrderDto | null>(null);
 
 	let filteredOrders = $derived(
-		statusFilter
-			? workOrders.filter((w) => w.status.toString() === statusFilter)
-			: workOrders
+		statusFilter ? workOrders.filter((w) => w.status.toString() === statusFilter) : workOrders
 	);
 
 	function formatDate(value: string): string {
@@ -46,8 +48,20 @@
 		return status === 'Sent' ? 'Saadetud' : 'Tehtud';
 	}
 
-	function statusClass(status: string): string {
-		return status === 'Sent' ? 'status-sent' : 'status-completed';
+	function statusTone(status: string): 'amber' | 'forest' {
+		return status === 'Sent' ? 'amber' : 'forest';
+	}
+
+	const statusFilters = [
+		{ value: '', label: 'Kõik' },
+		{ value: 'Sent', label: 'Saadetud' },
+		{ value: 'Completed', label: 'Tehtud' }
+	];
+
+	function countByStatus(value: string): number {
+		return value
+			? workOrders.filter((w) => w.status.toString() === value).length
+			: workOrders.length;
 	}
 
 	function forestStandLabel(item: WorkOrderDto): string {
@@ -95,205 +109,158 @@
 	});
 </script>
 
-<h1>Töökäsud</h1>
+<div class="space-y-6">
+	<header>
+		<h1 class="text-2xl font-bold tracking-tight text-ink">Töökäsud</h1>
+		<p class="mt-1 text-sm text-ink-muted">
+			Töötajatele saadetud tööülesanded. Uue töökäsu saad saata katastri või eraldise lehelt.
+		</p>
+	</header>
 
-{#if errorMessage}
-	<p class="error">{errorMessage}</p>
-{/if}
+	{#if errorMessage}
+		<p
+			class="flex items-center gap-2 rounded-control bg-danger-50 px-4 py-3 text-sm font-medium text-danger-600"
+		>
+			<Icon name="alert" size={16} />
+			{errorMessage}
+		</p>
+	{/if}
 
-<div class="filter-bar">
-	<select bind:value={statusFilter}>
-		<option value="">Kõik staatused</option>
-		<option value="Sent">Saadetud</option>
-		<option value="Completed">Tehtud</option>
-	</select>
-</div>
-
-{#if isLoading}
-	<p>Laadimine...</p>
-{:else if workOrders.length === 0}
-	<p>Töökäske ei leitud.</p>
-{:else}
-	<div class="table-wrapper">
-		<table>
-			<thead>
-				<tr>
-					<th>Töötaja</th>
-					<th>Tüüp</th>
-					<th>Kataster</th>
-					<th>Eraldis</th>
-					<th>Kogus</th>
-					<th>Staatus</th>
-					<th>Loodud</th>
-					<th class="actions"></th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each filteredOrders as item (item.id)}
-					<tr>
-						<td>{formatUserName({ userFirstName: item.assignedToUserFirstName, userLastName: item.assignedToUserLastName, userName: item.assignedToUserName })}</td>
-						<td>{item.activityTypeName}</td>
-						<td>{item.cadasterCadastralNumber}</td>
-						<td>{forestStandLabel(item)}</td>
-						<td>{formatQuantity(item.quantity, item.unit)}</td>
-						<td><span class={statusClass(item.status)}>{statusLabel(item.status)}</span></td>
-						<td>{formatDate(item.createdAt)}</td>
-						<td class="actions">
-							<button
-								class="btn-edit"
-								onclick={() => {
-									editingWorkOrder = item;
-									showWorkOrderModal = true;
-								}}
-								disabled={isDeleteSubmitting}
+	<section class="ui-card">
+		<div class="flex flex-wrap items-center gap-3 border-b border-line p-4">
+			<div
+				class="inline-flex rounded-control bg-surface-muted p-1 ring-1 ring-line ring-inset"
+				role="tablist"
+				aria-label="Filtreeri staatuse järgi"
+			>
+				{#each statusFilters as filter (filter.value)}
+					{@const active = statusFilter === filter.value}
+					<button
+						type="button"
+						role="tab"
+						aria-selected={active}
+						onclick={() => (statusFilter = filter.value)}
+						class="inline-flex h-8 items-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors {active
+							? 'bg-surface text-ink shadow-sm ring-1 ring-line'
+							: 'text-ink-muted hover:text-ink'}"
+					>
+						{filter.label}
+						{#if !isLoading}
+							<span
+								class="rounded-full px-1.5 text-xs tabular-nums {active
+									? 'bg-forest-100 text-forest-800'
+									: 'bg-line text-ink-muted'}">{countByStatus(filter.value)}</span
 							>
-								Muuda
-							</button>
-							<button
-								class="btn-delete"
-								onclick={() => startDelete(item.id)}
-								disabled={isDeleteSubmitting}
-							>
-								Kustuta
-							</button>
-						</td>
-					</tr>
+						{/if}
+					</button>
 				{/each}
-			</tbody>
-		</table>
-	</div>
-{/if}
-
-{#if isDeleting}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-		<div class="w-full max-w-md rounded-xl border-2 border-red-500 bg-red-50 p-6 shadow-xl">
-			<h2 class="mb-4 text-xl font-semibold text-red-800">Kustuta töökäsk</h2>
-			<p class="mb-6 text-base text-red-700">
-				Kas olete kindel, et soovite selle töökäsu kustutada? Seda toimingut ei saa tagasi võtta.
-			</p>
-			<div class="flex gap-3">
-				<button
-					type="button"
-					onclick={confirmDelete}
-					disabled={isDeleteSubmitting}
-					class="!cursor-pointer !rounded-lg !border !border-red-600 !bg-red-600 !px-4 !py-2 !text-sm !font-semibold !text-white hover:!bg-red-700 disabled:!opacity-60"
-				>
-					{isDeleteSubmitting ? 'Kustutamisel...' : 'Kustuta'}
-				</button>
-				<button
-					type="button"
-					onclick={cancelDelete}
-					class="!cursor-pointer !rounded-lg !border !border-[#174834] !bg-[#174834] !px-4 !py-2 !text-sm !font-semibold !text-white hover:!bg-[#235c44]"
-				>
-					Tühista
-				</button>
 			</div>
 		</div>
-	</div>
-{/if}
 
-<style>
-	.filter-bar {
-		margin-bottom: 1rem;
-	}
+		{#if isLoading}
+			<div class="flex items-center justify-center gap-3 py-16 text-sm text-ink-muted">
+				<span
+					class="size-4 animate-spin rounded-full border-2 border-forest-200 border-t-forest-600"
+				></span>
+				Laadimine...
+			</div>
+		{:else if workOrders.length === 0 || filteredOrders.length === 0}
+			<div class="flex flex-col items-center px-6 py-14 text-center">
+				<span class="grid size-11 place-items-center rounded-full bg-forest-50 text-forest-600">
+					<Icon name="clipboard" size={20} />
+				</span>
+				<p class="mt-3 font-semibold text-ink">Töökäske ei leitud</p>
+				{#if workOrders.length > 0}
+					<p class="mt-1 text-sm text-ink-muted">Selle staatusega töökäske pole.</p>
+				{/if}
+			</div>
+		{:else}
+			<div class="overflow-x-auto">
+				<table class="w-full text-left text-sm whitespace-nowrap">
+					<thead>
+						<tr class="ui-thead-row">
+							<th class="ui-th">Töötaja</th>
+							<th class="ui-th">Tüüp</th>
+							<th class="ui-th">Kataster</th>
+							<th class="ui-th">Eraldis</th>
+							<th class="ui-th text-right">Kogus</th>
+							<th class="ui-th">Staatus</th>
+							<th class="ui-th">Loodud</th>
+							<th class="ui-th"><span class="sr-only">Toimingud</span></th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-line">
+						{#each filteredOrders as item, i (item.id)}
+							<tr
+								class="transition-colors hover:bg-forest-100/60 {i % 2 === 1
+									? 'bg-surface-stripe'
+									: ''}"
+							>
+								<td class="ui-td font-semibold text-ink"
+									>{formatUserName({
+										userFirstName: item.assignedToUserFirstName,
+										userLastName: item.assignedToUserLastName,
+										userName: item.assignedToUserName
+									})}</td
+								>
+								<td class="ui-td text-ink">{item.activityTypeName}</td>
+								<td class="ui-td text-ink tabular-nums">{item.cadasterCadastralNumber}</td>
+								<td class="ui-td text-ink tabular-nums">{forestStandLabel(item)}</td>
+								<td class="ui-td text-right text-ink tabular-nums"
+									>{formatQuantity(item.quantity, item.unit)}</td
+								>
+								<td class="ui-td">
+									<Badge tone={statusTone(item.status)} dot>{statusLabel(item.status)}</Badge>
+								</td>
+								<td class="ui-td text-ink-muted tabular-nums">{formatDate(item.createdAt)}</td>
+								<td class="ui-td py-2">
+									<div class="flex justify-end gap-1">
+										<Button
+											variant="ghost"
+											size="sm"
+											iconOnly
+											onclick={() => {
+												editingWorkOrder = item;
+												showWorkOrderModal = true;
+											}}
+											disabled={isDeleteSubmitting}
+											aria-label="Muuda töökäsku"
+											title="Muuda"
+										>
+											<Icon name="pencil" size={15} />
+										</Button>
+										<Button
+											variant="ghost-danger"
+											size="sm"
+											iconOnly
+											onclick={() => startDelete(item.id)}
+											disabled={isDeleteSubmitting}
+											aria-label="Kustuta töökäsk"
+											title="Kustuta"
+										>
+											<Icon name="trash" size={15} />
+										</Button>
+									</div>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+	</section>
 
-	.filter-bar select {
-		padding: 0.5rem 0.75rem;
-		border: 1px solid #e2e8f0;
-		border-radius: 0.5rem;
-		font-size: 0.95rem;
-		background: #fff;
-		min-width: 180px;
-	}
+	<ConfirmDialog
+		open={isDeleting}
+		title="Kustuta töökäsk"
+		busy={isDeleteSubmitting}
+		onconfirm={confirmDelete}
+		oncancel={cancelDelete}
+	>
+		Kas olete kindel, et soovite selle töökäsu kustutada? Seda toimingut ei saa tagasi võtta.
+	</ConfirmDialog>
+</div>
 
-	.table-wrapper {
-		overflow-x: auto;
-	}
-
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		background: #fff;
-	}
-
-	th,
-	td {
-		padding: 0.75rem;
-		border-bottom: 1px solid #e5e7eb;
-		text-align: left;
-		vertical-align: middle;
-	}
-
-	th.actions,
-	td.actions {
-		text-align: center;
-		width: 10rem;
-		white-space: nowrap;
-	}
-
-	.status-sent {
-		display: inline-block;
-		padding: 0.15rem 0.55rem;
-		border-radius: 0.4rem;
-		background: #fef3c7;
-		color: #92400e;
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-
-	.status-completed {
-		display: inline-block;
-		padding: 0.15rem 0.55rem;
-		border-radius: 0.4rem;
-		background: #d1fae5;
-		color: #065f46;
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-
-	.btn-edit {
-		padding: 0.3rem 0.7rem;
-		border: 1px solid #174834 !important;
-		border-radius: 0.5rem;
-		background: #174834 !important;
-		color: #fff !important;
-		font-size: 0.85rem;
-		font-weight: 600;
-		cursor: pointer;
-		font-family: inherit;
-	}
-	.btn-edit:hover:not(:disabled) {
-		background: #235c44 !important;
-	}
-	.btn-edit:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.btn-delete {
-		padding: 0.3rem 0.7rem;
-		border: 1px solid #dc2626 !important;
-		border-radius: 0.5rem;
-		background: #dc2626 !important;
-		color: #fff !important;
-		font-size: 0.85rem;
-		font-weight: 600;
-		cursor: pointer;
-		font-family: inherit;
-	}
-	.btn-delete:hover:not(:disabled) {
-		background: #b91c1c !important;
-	}
-	.btn-delete:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.error {
-		color: #b91c1c;
-		margin-bottom: 0.75rem;
-	}
-</style>
 <WorkOrderModal
 	open={showWorkOrderModal}
 	cadasterId={editingWorkOrder?.cadasterId ?? ''}

@@ -4,6 +4,8 @@
 	import type { CompanyDto } from '$lib/dtos/company/company.dto';
 	import type { ActivityDto } from '$lib/dtos/activity/activity.dto';
 	import { formatUserName } from '$lib/utils/format-user';
+	import Button from '$lib/components/ui/Button.svelte';
+	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
 
 	interface ActivityCountByDay {
 		date: string;
@@ -36,13 +38,15 @@
 	let totalCadasters = $derived(summary?.totalCadasters ?? 0);
 	let recentActivities = $derived(summary?.recentActivities ?? []);
 	let activityCountsByDay = $derived(summary?.activityCountsByDay ?? []);
-	let maxDailyActivityCount = $derived(Math.max(...activityCountsByDay.map((d) => d.count), 0));
 
 	const companyId = $derived($page.params.CompanyId ?? '');
 
 	const chartWidth = 880;
-	const chartHeight = 240;
-	const chartPadding = { top: 16, right: 16, bottom: 28, left: 16 };
+	const chartHeight = 230;
+	const chartPadding = { top: 16, right: 16, bottom: 30, left: 36 };
+	const innerWidth = chartWidth - chartPadding.left - chartPadding.right;
+	const innerHeight = chartHeight - chartPadding.top - chartPadding.bottom;
+	const baselineY = chartHeight - chartPadding.bottom;
 
 	function dayKey(date: Date): string {
 		const year = date.getFullYear();
@@ -71,7 +75,12 @@
 
 	function shortLabel(isoDate: string): string {
 		const d = new Date(`${isoDate}T00:00:00`);
-		return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+		return d.toLocaleDateString('et-EE', { day: 'numeric', month: 'short' });
+	}
+
+	function longLabel(isoDate: string): string {
+		const d = new Date(`${isoDate}T00:00:00`);
+		return d.toLocaleDateString('et-EE', { weekday: 'short', day: 'numeric', month: 'long' });
 	}
 
 	function formatDateTime(value: string): string {
@@ -80,198 +89,299 @@
 		return date.toLocaleString();
 	}
 
-	let activityChartPointsArray = $derived(normalizeAndBuildChartPoints(activityCountsByDay));
-
-	function normalizeAndBuildChartPoints(
-		apiCounts: ActivityCountByDay[]
-	): { label: string; count: number; x: number; y: number }[] {
-		const keys = last30DayKeys();
+	// One entry per day for the last 30 days; days missing from the API count as 0.
+	let dailyCounts = $derived.by(() => {
 		const countsMap: Record<string, number> = {};
-		for (const key of keys) countsMap[key] = 0;
-		for (const item of apiCounts) {
-			countsMap[item.date] = item.count;
-		}
+		for (const item of activityCountsByDay) countsMap[item.date] = item.count;
+		return last30DayKeys().map((key) => ({ key, count: countsMap[key] || 0 }));
+	});
 
-		const countValues = keys.map((key) => countsMap[key] || 0);
-		const maxCount = Math.max(...countValues, 0);
-		const effectiveMax = Math.max(maxCount, 1);
-		const innerWidth = chartWidth - chartPadding.left - chartPadding.right;
-		const innerHeight = chartHeight - chartPadding.top - chartPadding.bottom;
+	let totalLast30Days = $derived(dailyCounts.reduce((sum, d) => sum + d.count, 0));
+	let maxDailyActivityCount = $derived(Math.max(...dailyCounts.map((d) => d.count), 0));
 
-		return keys.map((key, index) => {
-			const count = countsMap[key] || 0;
-			const x = chartPadding.left + (index / (keys.length - 1)) * innerWidth;
-			const y = chartPadding.top + (1 - count / effectiveMax) * innerHeight;
-			return {
-				label: shortLabel(key),
-				count,
-				x,
-				y
-			};
-		});
+	// Y axis: up to 4 clean integer steps above zero.
+	let yStep = $derived(Math.max(1, Math.ceil(maxDailyActivityCount / 4)));
+	let yMax = $derived(yStep * Math.max(1, Math.ceil(maxDailyActivityCount / yStep)));
+	let yTicks = $derived(Array.from({ length: yMax / yStep + 1 }, (_, i) => i * yStep));
+
+	function xFor(index: number): number {
+		return chartPadding.left + (index / (dailyCounts.length - 1)) * innerWidth;
 	}
 
-	const activityPolylinePoints = $derived.by(() =>
-		activityChartPointsArray.map((point) => `${point.x},${point.y}`).join(' ')
+	function yFor(count: number): number {
+		return chartPadding.top + (1 - count / yMax) * innerHeight;
+	}
+
+	let points = $derived(
+		dailyCounts.map((d, index) => ({ ...d, x: xFor(index), y: yFor(d.count) }))
 	);
+	let linePath = $derived(points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' '));
+	let areaPath = $derived(
+		points.length
+			? `${linePath} L${points[points.length - 1].x},${baselineY} L${points[0].x},${baselineY} Z`
+			: ''
+	);
+
+	// Hover / keyboard readout
+	let activeIndex = $state<number | null>(null);
+	let activePoint = $derived(activeIndex === null ? null : points[activeIndex]);
+	let chartEl = $state<SVGSVGElement>();
+
+	function handlePointerMove(event: PointerEvent) {
+		if (!chartEl) return;
+		const rect = chartEl.getBoundingClientRect();
+		const x = ((event.clientX - rect.left) / rect.width) * chartWidth;
+		const ratio = (x - chartPadding.left) / innerWidth;
+		activeIndex = Math.min(points.length - 1, Math.max(0, Math.round(ratio * (points.length - 1))));
+	}
+
+	function handleKeydown(event: KeyboardEvent) {
+		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+		event.preventDefault();
+		const start = activeIndex ?? points.length - 1;
+		const delta = event.key === 'ArrowLeft' ? -1 : 1;
+		activeIndex = Math.min(points.length - 1, Math.max(0, start + delta));
+	}
+
+	type StatTile = { label: string; value: number; icon: IconName };
+	let stats = $derived<StatTile[]>([
+		{ label: 'Kinnistuid kokku', value: totalProperties, icon: 'map' },
+		{ label: 'Aktiivseid kinnistuid', value: totalActiveProperties, icon: 'check' },
+		{ label: 'Katastreid kokku', value: totalCadasters, icon: 'dashboard' },
+		{ label: 'Tegevusi (30 päeva)', value: totalLast30Days, icon: 'activity' }
+	]);
 </script>
 
-<h1 class="mb-2 text-2xl font-semibold text-slate-900">Ettevõtte töölaud</h1>
-<p class="mb-6 text-sm text-slate-600">
-	{#if company}
-		Ülevaade ettevõttele <span class="font-medium text-slate-800">{company.name}</span>
+<div class="space-y-6">
+	<header>
+		<h1 class="text-2xl font-bold tracking-tight text-ink">Ettevõtte töölaud</h1>
+		<p class="mt-1 text-sm text-ink-muted">
+			{#if company}
+				Ülevaade ettevõttele <span class="font-semibold text-ink">{company.name}</span>
+			{:else}
+				Ülevaade
+			{/if}
+		</p>
+	</header>
+
+	{#if isLoading}
+		<div class="flex items-center gap-3 py-16 text-sm text-ink-muted">
+			<span class="size-4 animate-spin rounded-full border-2 border-forest-200 border-t-forest-600"
+			></span>
+			Laadakse töölauda...
+		</div>
 	{:else}
-		Ülevaade
-	{/if}
-</p>
-
-{#if isLoading}
-	<p class="text-slate-600">Laadakse töölauda...</p>
-{:else}
-	<div class="grid gap-4 md:grid-cols-3">
-		<div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-			<p class="text-xs font-semibold tracking-wide text-slate-500 uppercase">Kinnistuid kokku</p>
-			<p class="mt-2 text-3xl font-bold text-slate-900">{totalProperties}</p>
+		<div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
+			{#each stats as stat (stat.label)}
+				<div class="ui-stat flex items-start justify-between gap-3">
+					<div>
+						<p class="ui-stat-label">{stat.label}</p>
+						<p class="ui-stat-value text-[1.75rem]!">{stat.value.toLocaleString('et-EE')}</p>
+					</div>
+					<span class="grid size-9 place-items-center rounded-lg bg-forest-50 text-forest-600">
+						<Icon name={stat.icon} size={18} />
+					</span>
+				</div>
+			{/each}
 		</div>
 
-		<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 shadow-sm">
-			<p class="text-xs font-semibold tracking-wide text-emerald-700 uppercase">
-				Aktiivseid kinnistuid
-			</p>
-			<p class="mt-2 text-3xl font-bold text-emerald-800">{totalActiveProperties}</p>
-		</div>
+		<!-- Activity trend -->
+		<section class="ui-card">
+			<div class="ui-card-title flex flex-wrap items-baseline justify-between gap-2">
+				<h2>Tegevuste trend <span class="font-medium text-ink-muted">· viimased 30 päeva</span></h2>
+				<p class="text-xs font-medium text-ink-muted tabular-nums">
+					Kokku {totalLast30Days} · maks {maxDailyActivityCount} päevas
+				</p>
+			</div>
 
-		<div class="rounded-xl border border-blue-200 bg-blue-50 p-4 shadow-sm">
-			<p class="text-xs font-semibold tracking-wide text-blue-700 uppercase">
-				Katastrite arv kokku
-			</p>
-			<p class="mt-2 text-3xl font-bold text-blue-800">{totalCadasters}</p>
-		</div>
-	</div>
-
-	<section class="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-		<div class="mb-4 flex items-center justify-between">
-			<h2 class="text-lg font-semibold text-slate-900">Tegevuste trend (viimased 30 päeva)</h2>
-			<p class="text-xs text-slate-500">Maks/päev: {maxDailyActivityCount}</p>
-		</div>
-
-		{#if !activityChartPointsArray.length && !recentActivities.length}
-			<p class="text-sm text-slate-600">Tegevusandmed puuduvad.</p>
-		{:else}
-			<div class="chart-wrap">
+			<!-- Arrow keys / pointer step through the days, so the plot behaves as a slider -->
+			<div
+				class="relative mx-3 mt-3 mb-2 touch-none rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-forest-500/30"
+				role="slider"
+				tabindex="0"
+				aria-label="Tegevuste arv päevas viimase 30 päeva jooksul"
+				aria-valuemin={1}
+				aria-valuemax={points.length}
+				aria-valuenow={(activeIndex ?? points.length - 1) + 1}
+				aria-valuetext={`${longLabel(points[activeIndex ?? points.length - 1]?.key ?? '')}: ${points[activeIndex ?? points.length - 1]?.count ?? 0} tegevust`}
+				onpointermove={handlePointerMove}
+				onpointerleave={() => (activeIndex = null)}
+				onkeydown={handleKeydown}
+				onblur={() => (activeIndex = null)}
+			>
 				<svg
+					bind:this={chartEl}
 					viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-					class="activity-chart"
+					class="block h-auto w-full"
 					role="img"
-					aria-label="Tegevuste trendijoonis"
+					aria-label={`Tegevuste trend, kokku ${totalLast30Days} tegevust`}
 				>
-					<line
-						x1={chartPadding.left}
-						y1={chartHeight - chartPadding.bottom}
-						x2={chartWidth - chartPadding.right}
-						y2={chartHeight - chartPadding.bottom}
-						stroke="#e2e8f0"
-					/>
-					<polyline
-						points={activityPolylinePoints}
-						fill="none"
-						stroke="#0f766e"
-						stroke-width="2.5"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					/>
-					{#each activityChartPointsArray as point, index (point.label)}
-						<circle cx={point.x} cy={point.y} r="2.75" fill="#0f766e">
-							<title>{point.label}: {point.count} tegevust</title>
-						</circle>
-						{#if index % 5 === 0 || index === activityChartPointsArray.length - 1}
+					<!-- Gridlines + y labels -->
+					{#each yTicks as tick (tick)}
+						<line
+							x1={chartPadding.left}
+							x2={chartWidth - chartPadding.right}
+							y1={yFor(tick)}
+							y2={yFor(tick)}
+							stroke="var(--line)"
+							stroke-width="1"
+						/>
+						<text
+							x={chartPadding.left - 10}
+							y={yFor(tick)}
+							text-anchor="end"
+							dominant-baseline="middle"
+							font-size="9.5"
+							fill="var(--ink-subtle)"
+							class="tabular-nums">{tick}</text
+						>
+					{/each}
+
+					<!-- X labels: every 5th day + today -->
+					{#each points as point, index (point.key)}
+						{#if index % 5 === 0 || index === points.length - 1}
 							<text
 								x={point.x}
 								y={chartHeight - 8}
-								text-anchor="middle"
-								font-size="10"
-								fill="#64748b"
+								text-anchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}
+								font-size="9.5"
+								fill="var(--ink-subtle)">{shortLabel(point.key)}</text
 							>
-								{point.label}
-							</text>
 						{/if}
 					{/each}
+
+					<path d={areaPath} fill="var(--chart-1)" fill-opacity="0.1" />
+					<path
+						d={linePath}
+						fill="none"
+						stroke="var(--chart-1)"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+
+					{#if activePoint}
+						<line
+							x1={activePoint.x}
+							x2={activePoint.x}
+							y1={chartPadding.top}
+							y2={baselineY}
+							stroke="var(--ink-subtle)"
+							stroke-width="1"
+						/>
+						<circle
+							cx={activePoint.x}
+							cy={activePoint.y}
+							r="5"
+							fill="var(--chart-1)"
+							stroke="var(--surface)"
+							stroke-width="2"
+						/>
+					{/if}
 				</svg>
+
+				{#if activePoint}
+					<div
+						class="pointer-events-none absolute top-1 z-10 rounded-lg bg-surface px-3 py-2 whitespace-nowrap shadow-pop ring-1 ring-line"
+						style:left={`calc(${(activePoint.x / chartWidth) * 100}% + 0.75rem)`}
+						style:transform={activePoint.x > chartWidth * 0.7
+							? 'translateX(calc(-100% - 1.5rem))'
+							: 'none'}
+					>
+						<p class="flex items-center gap-2 text-sm font-bold text-ink tabular-nums">
+							<span class="h-0.5 w-3 rounded-full bg-[var(--chart-1)]"></span>
+							{activePoint.count}
+							{activePoint.count === 1 ? 'tegevus' : 'tegevust'}
+						</p>
+						<p class="mt-0.5 text-xs text-ink-muted">{longLabel(activePoint.key)}</p>
+					</div>
+				{/if}
+
+				{#if totalLast30Days === 0}
+					<div class="pointer-events-none absolute inset-0 grid place-items-center">
+						<p
+							class="rounded-full bg-surface/90 px-4 py-2 text-sm font-medium text-ink-muted ring-1 ring-line"
+						>
+							Viimase 30 päeva jooksul tegevusi ei logitud
+						</p>
+					</div>
+				{/if}
 			</div>
-		{/if}
-	</section>
+		</section>
 
-	<section class="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-		<div class="mb-4 flex items-center justify-between gap-3">
-			<h2 class="text-lg font-semibold text-slate-900">Viimased tegevused</h2>
-			<a
-				class="text-sm font-medium text-teal-700 hover:text-teal-800"
-				href={resolve('/admin/[CompanyId]/activity', { CompanyId: companyId })}
-				>Ava kõik tegevused →</a
-			>
-		</div>
+		<!-- Recent activities -->
+		<section class="ui-card">
+			<div class="ui-card-title flex items-center justify-between gap-3">
+				<h2>Viimased tegevused</h2>
+				<Button
+					variant="ghost"
+					size="sm"
+					href={resolve('/admin/[CompanyId]/activity', { CompanyId: companyId })}
+				>
+					Ava kõik tegevused
+					<Icon name="arrow-right" size={15} />
+				</Button>
+			</div>
 
-		{#if recentActivities.length === 0}
-			<p class="text-sm text-slate-600">Tegevused puuduvad.</p>
-		{:else}
-			<div class="overflow-hidden rounded-lg border border-slate-200">
-				<table class="min-w-full text-sm">
-					<thead>
-						<tr class="border-b border-slate-200">
-							<th class="px-3 py-2.5 text-left font-semibold text-slate-600">Kuupäev</th>
-							<th class="px-3 py-2.5 text-left font-semibold text-slate-600">Tüüp</th>
-							<th class="px-3 py-2.5 text-left font-semibold text-slate-600">Kirjeldus</th>
-							<th class="px-3 py-2.5 text-left font-semibold text-slate-600">Kasutaja</th>
-							<th class="px-3 py-2.5 text-right font-semibold text-slate-600"></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each recentActivities as activity (activity.id)}
-							<tr class="border-b border-slate-100 text-slate-700">
-								<td class="px-3 py-2.5">{formatDateTime(activity.date)}</td>
-								<td class="px-3 py-2.5">{activity.activityTypeName ?? '—'}</td>
-								<td class="px-3 py-2.5">{activity.description ?? '—'}</td>
-								<td class="px-3 py-2.5">{formatUserName(activity) ?? '—'}</td>
-								<td class="px-3 py-2.5 text-right">
-									<a
-										class="group inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#cad6cf] bg-white text-[#1f5a42] shadow-sm transition-all hover:border-[#1f5a42] hover:bg-[#174834]"
-										href={resolve('/admin/[CompanyId]/activity/[ActivityId]', {
-											CompanyId: companyId,
-											ActivityId: activity.id
-										})}
-										aria-label="Vaata tegevust"
-									>
-										<svg
-											class="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:stroke-white"
-											fill="none"
-											viewBox="0 0 24 24"
-											stroke="currentColor"
-											stroke-width="2.5"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-										>
-											<path d="M5 12h14M12 5l7 7-7 7" />
-										</svg>
-									</a>
-								</td>
+			{#if recentActivities.length === 0}
+				<div class="flex flex-col items-center px-6 py-12 text-center">
+					<span class="grid size-11 place-items-center rounded-full bg-forest-50 text-forest-600">
+						<Icon name="activity" size={20} />
+					</span>
+					<p class="mt-3 text-sm text-ink-muted">Tegevused puuduvad.</p>
+				</div>
+			{:else}
+				<div class="overflow-x-auto">
+					<table class="w-full text-left text-sm">
+						<thead>
+							<tr class="ui-thead-row">
+								<th class="ui-th">Kuupäev</th>
+								<th class="ui-th">Tüüp</th>
+								<th class="ui-th">Kirjeldus</th>
+								<th class="ui-th">Kasutaja</th>
+								<th class="ui-th w-16"><span class="sr-only">Ava</span></th>
 							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		{/if}
-	</section>
-{/if}
-
-<style>
-	.chart-wrap {
-		overflow-x: auto;
-	}
-
-	.activity-chart {
-		width: 100%;
-		min-width: 760px;
-		height: auto;
-		display: block;
-	}
-</style>
+						</thead>
+						<tbody class="divide-y divide-line">
+							{#each recentActivities as activity, i (activity.id)}
+								<tr
+									class="transition-colors hover:bg-forest-100/60 {i % 2 === 1
+										? 'bg-surface-stripe'
+										: ''}"
+								>
+									<td class="ui-td whitespace-nowrap text-ink tabular-nums"
+										>{formatDateTime(activity.date)}</td
+									>
+									<td class="ui-td font-semibold whitespace-nowrap text-ink"
+										>{activity.activityTypeName ?? '—'}</td
+									>
+									<td
+										class="ui-td max-w-md truncate text-ink-muted"
+										title={activity.description || undefined}>{activity.description || '—'}</td
+									>
+									<td class="ui-td whitespace-nowrap text-ink">{formatUserName(activity) || '—'}</td
+									>
+									<td class="ui-td py-2 text-right">
+										<Button
+											variant="ghost"
+											size="sm"
+											iconOnly
+											href={resolve('/admin/[CompanyId]/activity/[ActivityId]', {
+												CompanyId: companyId,
+												ActivityId: activity.id
+											})}
+											aria-label="Vaata tegevust"
+											title="Ava"
+										>
+											<Icon name="arrow-right" size={16} />
+										</Button>
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
+		</section>
+	{/if}
+</div>

@@ -28,7 +28,7 @@
 		if (!browser) return;
 
 		const pathname = $page.url.pathname;
-		const shouldUseAdminBackground = pathname.startsWith('/admin') || pathname === '/sign-in';
+		const shouldUseAdminBackground = pathname === '/sign-in';
 		document.body.classList.toggle('admin-background', shouldUseAdminBackground);
 
 		return () => {

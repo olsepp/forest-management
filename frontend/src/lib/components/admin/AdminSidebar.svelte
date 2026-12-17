@@ -1,29 +1,32 @@
 <script lang="ts">
-import { resolve } from '$app/paths';
-import { goto } from '$app/navigation';
-import { page } from '$app/stores';
-import type { CompanyListDto } from '$lib/dtos/company/company.dto';
-import { onMount } from 'svelte';
-import { authService } from '$lib/services/auth';
+	import { resolve } from '$app/paths';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
+	import type { CompanyListDto } from '$lib/dtos/company/company.dto';
+	import { onMount } from 'svelte';
+	import { authService } from '$lib/services/auth';
+	import logo from '$lib/assets/METSALO.png';
+	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
 
 	type MenuItem = {
 		label: string;
 		href: string;
+		icon: IconName;
 	};
 
 	const adminRootItems: MenuItem[] = [
-		{ label: 'Ettevõtte valik', href: '/admin' },
-		{ label: 'Kasutajad', href: '/admin/user' },
-		{ label: 'Tegevuste tüübid', href: '/admin/activity-types' }
+		{ label: 'Ettevõtte valik', href: '/admin', icon: 'building' },
+		{ label: 'Kasutajad', href: '/admin/user', icon: 'users' },
+		{ label: 'Tegevuste tüübid', href: '/admin/activity-types', icon: 'tag' }
 	];
 
 	function getCompanyItems(companyId: string): MenuItem[] {
 		return [
-			{ label: 'Tegevused', href: `/admin/${companyId}/activity` },
-			{ label: 'Töökäsud', href: `/admin/${companyId}/workorder` },
-			{ label: 'Töölaud', href: `/admin/${companyId}/dashboard` },
-			{ label: 'Kinnistud', href: `/admin/${companyId}/landproperty` },
-			{ label: 'Müüdud kinnistud', href: `/admin/${companyId}/landproperty-sold` }
+			{ label: 'Tegevused', href: `/admin/${companyId}/activity`, icon: 'activity' },
+			{ label: 'Töökäsud', href: `/admin/${companyId}/workorder`, icon: 'clipboard' },
+			{ label: 'Töölaud', href: `/admin/${companyId}/dashboard`, icon: 'dashboard' },
+			{ label: 'Kinnistud', href: `/admin/${companyId}/landproperty`, icon: 'map' },
+			{ label: 'Müüdud kinnistud', href: `/admin/${companyId}/landproperty-sold`, icon: 'archive' }
 		];
 	}
 
@@ -78,58 +81,79 @@ import { authService } from '$lib/services/auth';
 		await authService.logout();
 		goto(resolve('/sign-in'));
 	}
+
+	const navItemBase =
+		'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-300/50';
 </script>
 
-<aside class="admin-sidebar sticky top-4 h-[calc(100vh-2rem)] w-64 shrink-0 p-4 flex flex-col">
-	<div class="mb-6">
-		<p class="text-xs font-semibold tracking-wide text-slate-500 uppercase">Adminpaneel</p>
-		<p class="mt-1 text-sm text-slate-700">
-			{#if companyId}
-				Ettevõtte vaade: {companyName}
-			{:else}
-				Üldvaade
-			{/if}
-		</p>
+<aside class="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-forest-900 text-forest-100">
+	<div class="flex items-center gap-3 px-5 pt-6 pb-5">
+		<img src={logo} alt="" class="size-9 rounded-full ring-2 ring-white/10" />
+		<div class="leading-tight">
+			<p class="text-[0.95rem] font-bold tracking-tight text-white">Metsalo</p>
+			<p class="text-xs text-forest-300">Adminpaneel</p>
+		</div>
 	</div>
 
-	<nav class="space-y-1 flex-1 overflow-auto">
+	<div class="mx-3 mb-4 rounded-xl bg-white/5 px-3 py-3 ring-1 ring-white/10">
+		<p class="text-[0.6875rem] font-semibold tracking-wider text-forest-300 uppercase">
+			{companyId ? 'Ettevõte' : 'Vaade'}
+		</p>
+		<p class="mt-0.5 truncate text-sm font-semibold text-white" title={companyName ?? undefined}>
+			{companyId ? companyName : 'Üldvaade'}
+		</p>
+		{#if companyId}
+			<a
+				href={resolve('/admin')}
+				class="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-forest-300 transition-colors hover:text-white"
+			>
+				<Icon name="switch" size={13} />
+				Vaheta ettevõtet
+			</a>
+		{/if}
+	</div>
+
+	<nav class="flex-1 space-y-0.5 overflow-auto px-3" aria-label="Adminpaneeli navigeerimine">
 		<a
 			href={resolve('/admin')}
-			class={`home-link nav-item mb-3 block rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
-				$page.url.pathname === '/admin'
-					? 'nav-item-active border-slate-400 bg-slate-100 text-slate-800'
-					: 'border-slate-200 text-slate-700 hover:bg-slate-100'
-			}`}
+			class="{navItemBase} {$page.url.pathname === '/admin'
+				? 'bg-white/10 text-white'
+				: 'text-forest-200 hover:bg-white/5 hover:text-white'}"
+			aria-current={$page.url.pathname === '/admin' ? 'page' : undefined}
 		>
+			<Icon name="home" size={17} />
 			Avaleht
 		</a>
 
+		<p
+			class="px-3 pt-4 pb-1.5 text-[0.6875rem] font-semibold tracking-wider text-forest-400 uppercase"
+		>
+			{companyId ? 'Ettevõtte haldus' : 'Haldus'}
+		</p>
+
 		{#each menuItems as item (item.href)}
+			{@const active = isActive($page.url.pathname, item.href)}
 			<a
 				href={resolve(item.href as unknown as '/')}
-				class={`nav-item block rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-					isActive($page.url.pathname, item.href)
-						? 'nav-item-active bg-emerald-50 text-emerald-700'
-						: 'text-slate-700 hover:bg-slate-100'
-				}`}
+				class="{navItemBase} {active
+					? 'bg-white/10 text-white'
+					: 'text-forest-200 hover:bg-white/5 hover:text-white'}"
+				aria-current={active ? 'page' : undefined}
 			>
+				<Icon name={item.icon} size={17} class={active ? 'text-forest-300' : ''} />
 				{item.label}
 			</a>
 		{/each}
 	</nav>
 
-	<div class="pt-3 border-t border-slate-200">
+	<div class="border-t border-white/10 p-3">
 		<button
 			type="button"
 			onclick={handleSignOut}
-			class="admin-signout w-full"
+			class="{navItemBase} w-full text-forest-200 hover:bg-white/5 hover:text-white"
 		>
-			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-				<polyline points="16 17 21 12 16 7"/>
-				<line x1="21" y1="12" x2="9" y2="12"/>
-			</svg>
-			<span>Logi välja</span>
+			<Icon name="logout" size={17} />
+			Logi välja
 		</button>
 	</div>
 </aside>

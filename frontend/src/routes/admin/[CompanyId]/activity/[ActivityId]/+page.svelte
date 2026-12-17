@@ -5,6 +5,10 @@
 	import { resolve } from '$app/paths';
 	import ActivityTypeSelect from '$lib/components/admin/ActivityTypeSelect.svelte';
 	import Dropdown from '$lib/components/shared/Dropdown.svelte';
+	import Badge from '$lib/components/ui/Badge.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
+	import Icon from '$lib/components/ui/Icon.svelte';
 	import { activityService } from '$lib/services/activity';
 	import { userService } from '$lib/services/user';
 	import { user } from '$lib/stores/auth.store';
@@ -58,10 +62,7 @@
 			const users = await userService.getAll();
 			userOptions = users.map((u) => ({
 				value: u.id,
-				label:
-					`${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() ||
-					u.username ||
-					u.email
+				label: `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username || u.email
 			}));
 		} catch {
 			// leave userOptions empty; dropdown shows placeholder
@@ -173,6 +174,43 @@
 		}
 	}
 
+	function startEdit() {
+		successMessage = '';
+		errorMessage = '';
+		isEditMode = true;
+	}
+
+	function cancelEdit() {
+		if (activity) {
+			fillForm(activity);
+			selectedUserId = activity.userId;
+		}
+		errorMessage = '';
+		isEditMode = false;
+	}
+
+	function statusLabel(status: ActivityStatus | null | undefined): string {
+		return statusOptions.find((o) => o.value === status)?.label ?? '';
+	}
+
+	function statusTone(status: ActivityStatus | null | undefined): 'amber' | 'forest' | 'danger' {
+		if (status === 'Approved') return 'forest';
+		if (status === 'Rejected') return 'danger';
+		return 'amber';
+	}
+
+	function formatDateTime(value: string): string {
+		const date = new Date(value);
+		if (Number.isNaN(date.getTime())) return '—';
+		return date.toLocaleString('et-EE', {
+			day: '2-digit',
+			month: '2-digit',
+			year: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit'
+		});
+	}
+
 	function startDelete() {
 		isDeleting = true;
 		errorMessage = '';
@@ -203,353 +241,256 @@
 </script>
 
 {#if isLoading}
-	<p>Laetakse tegevuse detaile...</p>
+	<div class="flex items-center gap-3 py-16 text-sm text-ink-muted">
+		<span class="size-4 animate-spin rounded-full border-2 border-forest-200 border-t-forest-600"
+		></span>
+		Laetakse tegevuse detaile...
+	</div>
 {:else if activity}
-	<div class="detail-page">
-		<p class="breadcrumb">
-			<a href={resolve('/admin/[CompanyId]/activity', { CompanyId: companyId })}
-				>← Tagasi tegevuste juurde</a
-			>
-		</p>
-
-		<header class="page-head">
-			<div>
-				<p class="eyebrow">Tegevuse kirje</p>
-				<h1>{activity.activityTypeName}</h1>
-				<p class="subtitle">
-					Vaata ja uuenda tegevuse metaandmeid, väärtusi ja staatust ühes töölauas.
-				</p>
-			</div>
-			<div class="header-actions">
-				<button
-					type="button"
-					class="delete-btn"
-					onclick={startDelete}
-					disabled={isSaving || isDeleteSubmitting}
+	<div class="space-y-6">
+		<div>
+			<nav class="flex flex-wrap items-center gap-1.5 text-sm text-ink-muted" aria-label="Asukoht">
+				<a
+					class="font-medium transition-colors hover:text-forest-700"
+					href={resolve('/admin/[CompanyId]/activity', { CompanyId: companyId })}>Tegevused</a
 				>
-					Kustuta tegevus
-				</button>
-				<button
-					type="button"
-					class="mode-btn"
-					onclick={() => (isEditMode = !isEditMode)}
-					disabled={isSaving}
-				>
-					{isEditMode ? 'Tühista muutmine' : 'Luba muutmine'}
-				</button>
-			</div>
-		</header>
+				<Icon name="chevron-right" size={14} class="text-ink-subtle" />
+				<span class="text-ink">{activity.activityTypeName}</span>
+			</nav>
 
-		<section class="meta-grid">
-			<article class="meta-card">
-				<p class="meta-label">Tegevuse ID</p>
-				<p class="meta-value mono">{activity.id}</p>
-			</article>
-			<article class="meta-card">
-				<p class="meta-label">Logis</p>
-				<p class="meta-value">{formatUserName(activity)}</p>
-			</article>
-			<article class="meta-card">
-				<p class="meta-label">Sihtobjekt</p>
-				<p class="meta-value">
-					{#if activity.forestStandId}
-						<a
-							href={resolve('/admin/[CompanyId]/foreststand/[ForestStandId]', {
-								CompanyId: companyId,
-								ForestStandId: activity.forestStandId
-							})}
-						>
-							Eraldis {activity.forestStandNumber || activity.forestStandId}
-						</a>
-					{:else if activity.cadasterId}
-						<a
-							href={resolve('/admin/[CompanyId]/cadaster/[CadasterId]', {
-								CompanyId: companyId,
-								CadasterId: activity.cadasterId
-							})}
-						>
-							Kataster {activity.cadasterCadastralNumber ?? activity.cadasterId}
-						</a>
-					{:else}
-						—
+			<header class="mt-3 flex flex-wrap items-start justify-between gap-4">
+				<div class="min-w-0">
+					<p class="text-xs font-semibold tracking-wider text-forest-600 uppercase">Tegevus</p>
+					<h1
+						class="mt-1 flex flex-wrap items-center gap-3 text-2xl font-bold tracking-tight text-ink"
+					>
+						{activity.activityTypeName}
+						{#if activity.applicationStatus}
+							<Badge tone={statusTone(activity.applicationStatus)} dot>
+								{statusLabel(activity.applicationStatus)}
+							</Badge>
+						{/if}
+					</h1>
+					<p class="mt-2 text-sm text-ink-muted">
+						<span class="tabular-nums">{formatDateTime(activity.date)}</span>
+						<span class="mx-1.5 text-line-strong">•</span>
+						Logis <span class="font-semibold text-ink">{formatUserName(activity)}</span>
+					</p>
+				</div>
+				<div class="flex flex-wrap gap-2">
+					<Button variant="danger" onclick={startDelete} disabled={isSaving || isDeleteSubmitting}>
+						<Icon name="trash" size={16} />
+						Kustuta
+					</Button>
+					{#if !isEditMode}
+						<Button onclick={startEdit} disabled={isSaving}>Luba muutmine</Button>
 					{/if}
+				</div>
+			</header>
+		</div>
+
+		<!-- Where the activity happened and how much -->
+		<div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+			<div class="ui-stat">
+				<p class="ui-stat-label">Kogus</p>
+				<p class="ui-stat-value">
+					{typeof activity.quantity === 'number' ? activity.quantity.toLocaleString('et-EE') : '—'}
+					{#if activity.unit}<span class="text-base font-semibold text-ink-muted"
+							>{activity.unit}</span
+						>{/if}
 				</p>
-			</article>
-			{#if activity.landPropertyId}
-				<article class="meta-card">
-					<p class="meta-label">Kinnistu</p>
-					<p class="meta-value">
+			</div>
+			<div class="ui-stat min-w-0">
+				<p class="ui-stat-label">Kinnistu</p>
+				<p class="mt-1.5 truncate text-[0.9375rem] font-semibold">
+					{#if activity.landPropertyId}
 						<a
+							class="text-forest-700 hover:underline"
 							href={resolve('/admin/[CompanyId]/landproperty/[LandPropertyId]', {
 								CompanyId: companyId,
 								LandPropertyId: activity.landPropertyId
-							})}
+							})}>{activity.landPropertyName ?? activity.landPropertyId}</a
 						>
-							{activity.landPropertyName ?? activity.landPropertyId}
-						</a>
-					</p>
-				</article>
-			{/if}
-		</section>
+					{:else}
+						<span class="text-ink-subtle">—</span>
+					{/if}
+				</p>
+			</div>
+			<div class="ui-stat">
+				<p class="ui-stat-label">Kataster</p>
+				<p class="mt-1.5 text-[0.9375rem] font-semibold tabular-nums">
+					{#if activity.cadasterId}
+						<a
+							class="text-forest-700 hover:underline"
+							href={resolve('/admin/[CompanyId]/cadaster/[CadasterId]', {
+								CompanyId: companyId,
+								CadasterId: activity.cadasterId
+							})}>{activity.cadasterCadastralNumber ?? activity.cadasterId}</a
+						>
+					{:else}
+						<span class="text-ink-subtle">—</span>
+					{/if}
+				</p>
+			</div>
+			<div class="ui-stat">
+				<p class="ui-stat-label">Eraldis</p>
+				<p class="mt-1.5 text-[0.9375rem] font-semibold tabular-nums">
+					{#if activity.forestStandId}
+						<a
+							class="text-forest-700 hover:underline"
+							href={resolve('/admin/[CompanyId]/foreststand/[ForestStandId]', {
+								CompanyId: companyId,
+								ForestStandId: activity.forestStandId
+							})}>Eraldis {activity.forestStandNumber || activity.forestStandId}</a
+						>
+					{:else}
+						<span class="text-ink-subtle">Kogu kataster</span>
+					{/if}
+				</p>
+			</div>
+		</div>
 
-		<form id="activity-form" onsubmit={saveActivity} class="detail-form">
-			<section class="form-section">
-				<h2>Tegevuse põhiandmed</h2>
-				<div class="form-grid">
-				<label>
-					<span>Tegevuse tüüp</span>
-					<ActivityTypeSelect bind:value={form.activityTypeId} disabled={!isEditMode} />
-				</label>
-					<label>
-						<span>Kuupäev</span>
-						<input type="datetime-local" bind:value={form.date} readonly={!isEditMode} />
-					</label>
-					<label>
-						<span>Kogus</span>
-						<input type="number" step="any" bind:value={form.quantity} readonly={!isEditMode} />
-					</label>
-					<label>
-						<span>Ühik</span>
-						<Dropdown
-							bind:value={form.unit}
-							options={unitOptions}
-							disabled={!isEditMode}
-							placeholder="Vali ühik"
-						/>
-					</label>
-					<label>
-						<span>Taotluse staatus</span>
-						<Dropdown
-							bind:value={form.applicationStatus}
-							options={statusOptions}
-							disabled={!isEditMode}
-							placeholder="—"
-						/>
-					</label>
-				</div>
-			</section>
+		<form
+			id="activity-form"
+			onsubmit={saveActivity}
+			class="ui-card overflow-visible"
+			class:ui-card-editing={isEditMode}
+		>
+			<div class="ui-card-title flex items-center justify-between">
+				<h2>Andmed</h2>
+				{#if isEditMode}
+					<Badge tone="forest">Muutmisrežiim</Badge>
+				{:else}
+					<span class="text-xs font-medium text-ink-subtle">Muutmiseks vajuta „Luba muutmine”</span>
+				{/if}
+			</div>
 
-			{#if isEditMode && isAdmin}
-				<section class="form-section">
-					<h2>Logija</h2>
-					<div class="form-grid">
-						<label>
-							<span>Logis kasutaja</span>
-							<Dropdown
-								bind:value={selectedUserId}
-								options={userOptions}
-								placeholder={isLoadingUsers ? 'Laadimine...' : 'Vali kasutaja'}
+			<div class="space-y-6 p-5">
+				<fieldset>
+					<legend class="ui-section-label">Põhiandmed</legend>
+					<div class="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+						<div class="ui-field">
+							<span class="ui-label">Tegevuse tüüp <span class="text-danger-600">*</span></span>
+							<ActivityTypeSelect bind:value={form.activityTypeId} disabled={!isEditMode} />
+						</div>
+						<label class="ui-field">
+							<span class="ui-label">Kuupäev</span>
+							<input
+								type="datetime-local"
+								bind:value={form.date}
+								readonly={!isEditMode}
+								class="ui-input"
 							/>
 						</label>
+						<div class="ui-field">
+							<span class="ui-label">Taotluse staatus</span>
+							<Dropdown
+								bind:value={form.applicationStatus}
+								options={statusOptions}
+								disabled={!isEditMode}
+								placeholder="—"
+							/>
+						</div>
+						<label class="ui-field">
+							<span class="ui-label">Kogus</span>
+							<input
+								type="number"
+								step="any"
+								bind:value={form.quantity}
+								readonly={!isEditMode}
+								class="ui-input"
+							/>
+						</label>
+						<div class="ui-field">
+							<span class="ui-label">Ühik</span>
+							<Dropdown
+								bind:value={form.unit}
+								options={unitOptions}
+								disabled={!isEditMode}
+								placeholder="Vali ühik"
+							/>
+						</div>
+						{#if isEditMode && isAdmin}
+							<div class="ui-field">
+								<span class="ui-label">Logis kasutaja</span>
+								<Dropdown
+									bind:value={selectedUserId}
+									options={userOptions}
+									placeholder={isLoadingUsers ? 'Laadimine...' : 'Vali kasutaja'}
+								/>
+							</div>
+						{/if}
 					</div>
-				</section>
+				</fieldset>
+
+				<fieldset>
+					<legend class="ui-section-label">Kirjeldus ja märkused</legend>
+					<div class="mt-3 grid gap-4 lg:grid-cols-2">
+						<label class="ui-field">
+							<span class="ui-label">Kirjeldus <span class="text-danger-600">*</span></span>
+							<textarea
+								bind:value={form.description}
+								rows="4"
+								readonly={!isEditMode}
+								class="ui-input h-auto resize-y py-2 leading-relaxed"
+							></textarea>
+						</label>
+						<label class="ui-field">
+							<span class="ui-label">Märkused</span>
+							<textarea
+								bind:value={form.notes}
+								rows="4"
+								readonly={!isEditMode}
+								class="ui-input h-auto resize-y py-2 leading-relaxed"
+							></textarea>
+						</label>
+					</div>
+				</fieldset>
+			</div>
+
+			{#if errorMessage || successMessage}
+				<div class="px-5 pb-4">
+					{#if errorMessage}
+						<p
+							class="flex items-center gap-2 rounded-control bg-danger-50 px-3 py-2 text-sm font-medium text-danger-600"
+						>
+							<Icon name="alert" size={15} />
+							{errorMessage}
+						</p>
+					{:else}
+						<p
+							class="flex items-center gap-2 rounded-control bg-forest-50 px-3 py-2 text-sm font-medium text-forest-800"
+						>
+							<Icon name="check" size={15} />
+							{successMessage}
+						</p>
+					{/if}
+				</div>
 			{/if}
 
-			<section class="form-section">
-				<h2>Kirjeldus ja märkused</h2>
-				<div class="form-grid">
-					<label class="full-width">
-						<span>Kirjeldus</span>
-						<textarea bind:value={form.description} rows="4" readonly={!isEditMode}></textarea>
-					</label>
-					<label class="full-width">
-						<span>Märkused</span>
-						<textarea bind:value={form.notes} rows="4" readonly={!isEditMode}></textarea>
-					</label>
+			{#if isEditMode}
+				<div
+					class="flex justify-end gap-2 rounded-b-card border-t border-line bg-surface-muted px-5 py-3"
+				>
+					<Button variant="ghost" onclick={cancelEdit} disabled={isSaving}>Tühista</Button>
+					<Button variant="primary" type="submit" disabled={isSaving}>
+						{isSaving ? 'Salvestamine...' : 'Salvesta muudatused'}
+					</Button>
 				</div>
-			</section>
-
-			<div class="form-actions">
-				<button class="btn-save" type="submit" disabled={isSaving || !isEditMode}>
-					{isSaving ? 'Salvestamine...' : 'Salvesta muudatused'}
-				</button>
-			</div>
+			{/if}
 		</form>
 
-		{#if isDeleting}
-			<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-				<div class="w-full max-w-md rounded-xl border-2 border-red-500 bg-red-50 p-6 shadow-xl">
-					<h2 class="mb-4 text-xl font-semibold text-red-800">Kustuta tegevus</h2>
-					<p class="mb-6 text-base text-red-700">
-						Kas olete kindel, et soovite kustutada tegevuse "{activity.activityTypeName}"? Seda
-						toimingut ei saa tagasi võtta.
-					</p>
-					<div class="flex gap-3">
-						<button
-							type="button"
-							onclick={confirmDelete}
-							disabled={isDeleteSubmitting}
-							class="!cursor-pointer !rounded-lg !border !border-red-600 !bg-red-600 !px-4 !py-2 !text-sm !font-semibold !text-white hover:!bg-red-700 disabled:!opacity-60"
-						>
-							{isDeleteSubmitting ? 'Kustutamisel...' : 'Kustuta'}
-						</button>
-						<button
-							type="button"
-							onclick={cancelDelete}
-							class="!cursor-pointer !rounded-lg !border !border-[#174834] !bg-[#174834] !px-4 !py-2 !text-sm !font-semibold !text-white hover:!bg-[#235c44]"
-						>
-							Tühista
-						</button>
-					</div>
-				</div>
-			</div>
-		{/if}
-
-		{#if errorMessage}
-			<p class="message error">{errorMessage}</p>
-		{/if}
-
-		{#if successMessage}
-			<p class="message success">{successMessage}</p>
-		{/if}
+		<p class="font-mono text-[0.6875rem] text-ink-subtle">ID: {activity.id}</p>
 	</div>
+
+	<ConfirmDialog
+		open={isDeleting}
+		title="Kustuta tegevus"
+		busy={isDeleteSubmitting}
+		onconfirm={confirmDelete}
+		oncancel={cancelDelete}
+	>
+		Kas olete kindel, et soovite kustutada tegevuse „{activity.activityTypeName}”? Seda toimingut ei
+		saa tagasi võtta.
+	</ConfirmDialog>
 {/if}
-
-<style>
-	.detail-page {
-		display: grid;
-		gap: 1rem;
-		padding: 0.9rem;
-		border: 1px solid #d7e3dc;
-		border-radius: 1rem;
-		background: #eef5f1;
-	}
-	.breadcrumb {
-		margin: 0;
-	}
-	.page-head {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 1rem;
-	}
-	.eyebrow {
-		margin: 0;
-		font-size: 0.78rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		font-weight: 700;
-	}
-	h1 {
-		margin: 0.2rem 0 0.35rem;
-		font-size: 1.6rem;
-	}
-	.subtitle {
-		margin: 0;
-	}
-	.mode-btn {
-		white-space: nowrap;
-		padding: 0.58rem 1rem;
-		background: #2f5f49;
-		color: #f6fbf8;
-		border: 1px solid #264735;
-		border-radius: 0.65rem;
-		box-shadow: 0 6px 14px rgba(29, 61, 46, 0.2);
-	}
-	.mode-btn:hover {
-		background: #274f3d;
-		cursor: pointer;
-	}
-	.delete-btn {
-		white-space: nowrap;
-		padding: 0.58rem 1rem;
-		background: #c53030 !important;
-		color: #f6fbf8 !important;
-		border: 1px solid #9b2c2c !important;
-		border-radius: 0.65rem;
-		box-shadow: 0 6px 14px rgba(160, 40, 40, 0.2);
-	}
-	.delete-btn:hover {
-		background: #9b2c2c !important;
-		cursor: pointer;
-	}
-	.header-actions {
-		display: flex;
-		gap: 0.5rem;
-		flex-shrink: 0;
-	}
-	.meta-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: 0.8rem;
-	}
-	.meta-card {
-		padding: 0.9rem;
-		border: 1px solid #c9dace;
-		border-radius: 0.75rem;
-		background: #f4faf6;
-	}
-	.meta-label {
-		margin: 0;
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-	}
-	.meta-value {
-		margin: 0.35rem 0 0;
-		font-size: 1rem;
-		font-weight: 600;
-	}
-	.mono {
-		font-family:
-			ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-		font-size: 0.88rem;
-	}
-	.detail-form {
-		display: grid;
-		gap: 1rem;
-	}
-	.form-section {
-		padding: 1rem;
-		border: 1px solid #cadbcf;
-		border-radius: 0.85rem;
-		background: #f9fcfa;
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-	}
-	h2 {
-		margin: 0 0 0.8rem;
-		font-size: 1.03rem;
-	}
-	.form-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: 0.75rem 1rem;
-	}
-	label {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-	}
-	.full-width {
-		grid-column: 1 / -1;
-	}
-	.form-actions {
-		display: flex;
-		justify-content: flex-end;
-	}
-
-	.btn-save {
-		padding: 0.62rem 1.1rem;
-		background: #1f5a42;
-		color: #f8fdfb;
-		border: 1px solid #184835;
-		font-weight: 700;
-		border-radius: 0.65rem;
-		box-shadow: 0 8px 16px rgba(31, 90, 66, 0.24);
-	}
-
-	.btn-save:hover {
-		background: #174a35;
-	}
-	.message {
-		margin: 0;
-		padding: 0.7rem 0.9rem;
-		border-radius: 0.65rem;
-	}
-	.error {
-		background: #fdebec;
-	}
-	.success {
-		background: #e6f7ea;
-	}
-</style>
