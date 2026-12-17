@@ -74,11 +74,6 @@
 						</span>
 						<span class="min-w-0 flex-1">
 							<span class="block truncate text-base font-bold text-ink">{company.name}</span>
-							{#if company.registrationNumber}
-								<span class="mt-0.5 block text-sm text-ink-muted tabular-nums">
-									Registrikood {company.registrationNumber}
-								</span>
-							{/if}
 						</span>
 						<Icon
 							name="arrow-right"
